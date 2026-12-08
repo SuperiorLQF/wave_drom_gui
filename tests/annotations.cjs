@@ -13,6 +13,14 @@ assert.equal(E.paintAnnotations('04...0',[2,3],0),'040.40');
 assert.equal(E.paintAnnotations('04...0',[1,2,3,4],0),undefined);
 assert.throws(()=>E.paintAnnotations('bad',[1],4));
 assert.throws(()=>E.paintAnnotations('04.0',[1],9));
+assert.equal(E.shiftAnnotationTail('04..0...2.0',4,3),'04.....0...2.0');
+assert.equal(E.shiftAnnotationTail('004.0...2.0',4,2),'004...0...2.0');
+assert.equal(E.shiftAnnotationTail('004.0...2.0',2,2),'00..4.0...2.0');
+assert.equal(E.shiftAnnotationTail('4.0',0,2),'004.0');
+assert.equal(E.shiftAnnotationTail('04.0',8,3),'04.0');
+assert.equal(E.shiftAnnotationTail(undefined,4,3),undefined);
+assert.equal(E.shiftAnnotationTail('',0,3),'');
+assert.equal(E.shiftAnnotationTail('04.0',2,0),'04.0');
 for(const side of ['over','under'])for(const skin of ['default','narrow'])for(const hscale of [1,2]){
  const doc={signal:[{name:'clk',wave:'p.....',period:4,[side]:'04.0..'}],config:{skin,hscale}};
  const before=JSON.stringify(doc),unit=(skin==='narrow'?20:40)*hscale*4;

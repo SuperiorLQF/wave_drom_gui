@@ -1823,6 +1823,13 @@ try { module.exports = WaveSkin; } catch(err) {}
         serif:side==='over'&&r.closed?`M${b-serif} ${y}L${b} ${y+serif}V${y}Z`:null};
     });
   }
+  function shiftAnnotationTail(text,start,count){
+    if(!Number.isInteger(start)||start<0||!Number.isInteger(count)||count<0)throw Error('Invalid annotation tail shift');
+    if(typeof text!=='string'||!count||start>=text.length)return text;
+    // Inserting holds extends a segment crossing the boundary. All explicit
+    // starts/stops at or after the boundary move with their waveform events.
+    return text.slice(0,start)+(start===0?'0':'.').repeat(count)+text.slice(start);
+  }
   function paintAnnotations(original,indices,color){
     const text=original==null?'':original;
     if(typeof text!=='string'||/[^0-8.]/.test(text))throw Error('Edit annotations using 0, ., or colors 1–8');
@@ -2010,7 +2017,7 @@ try { module.exports = WaveSkin; } catch(err) {}
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations};
+  return {stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations,shiftAnnotationTail};
 });
 /* END WAVE EXTENSIONS */
 </script>
@@ -7360,6 +7367,15 @@ function boundaryAt(ev) {
   }
   return null;
 }
+function snapshotLaneAnnotations(lane){
+  const saved={};for(const side of ['over','under'])if(Object.hasOwn(lane.extras,side))saved[side]=lane.extras[side];return saved;
+}
+function shiftLaneAnnotationTail(lane,saved,start,count){
+  for(const side of ['over','under']){
+    if(Object.hasOwn(saved,side))lane.extras[side]=WDWaveExtensions.shiftAnnotationTail(saved[side],start,count);
+    else delete lane.extras[side];
+  }
+}
 function bindBoundaryDrag(inner) {
   let drag = null, suppressClick = false, hovered = null;
   const clearHover = () => {
@@ -7397,7 +7413,7 @@ function bindBoundaryDrag(inner) {
     clearTimeout(saveTimer); clearTimeout(previewTimer);
     painting = false; extendMode = false;
     drag = { ...hit, x: ev.clientX, current: hit.t, slots: hit.lane.slots.slice(),
-      nodes: { ...hit.lane.nodeByT }, len: hit.lane.len, pointerId: ev.pointerId,
+      nodes: { ...hit.lane.nodeByT }, annotations: snapshotLaneAnnotations(hit.lane), len: hit.lane.len, pointerId: ev.pointerId,
       step: gridCellW() * (hit.lane.period || 1), scroll: $('#gridScroll').scrollLeft };
     try { inner.setPointerCapture(ev.pointerId); } catch (e) { /* pointer already released */ }
     document.body.classList.add('boundary-dragging');
@@ -7413,6 +7429,7 @@ function bindBoundaryDrag(inner) {
       moveCrowdedBoundary(drag, t);
     } else if (drag.shiftTail) {
       const count = t - drag.t;
+      shiftLaneAnnotationTail(drag.lane,drag.annotations,drag.t,count);
       drag.lane.slots = drag.slots.slice(0, drag.t).concat(
         Array.from({ length: count }, (_, i) => ({ glyph: drag.t === 0 && i === 0 ? 'x' : '.' })),
         drag.slots.slice(drag.t));
@@ -7448,6 +7465,7 @@ function bindBoundaryDrag(inner) {
       finished.lane.slots = finished.slots;
       finished.lane.nodeByT = finished.nodes;
       finished.lane.len = finished.len;
+      shiftLaneAnnotationTail(finished.lane,finished.annotations,0,0);
       lanePosCache = new WeakMap();
       renderGrid(); renderCode(); renderPreview();
       persist();

@@ -96,6 +96,13 @@
         serif:side==='over'&&r.closed?`M${b-serif} ${y}L${b} ${y+serif}V${y}Z`:null};
     });
   }
+  function shiftAnnotationTail(text,start,count){
+    if(!Number.isInteger(start)||start<0||!Number.isInteger(count)||count<0)throw Error('Invalid annotation tail shift');
+    if(typeof text!=='string'||!count||start>=text.length)return text;
+    // Inserting holds extends a segment crossing the boundary. All explicit
+    // starts/stops at or after the boundary move with their waveform events.
+    return text.slice(0,start)+(start===0?'0':'.').repeat(count)+text.slice(start);
+  }
   function paintAnnotations(original,indices,color){
     const text=original==null?'':original;
     if(typeof text!=='string'||/[^0-8.]/.test(text))throw Error('Edit annotations using 0, ., or colors 1–8');
@@ -283,5 +290,5 @@
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations};
+  return {stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations,shiftAnnotationTail};
 });
