@@ -79,3 +79,11 @@ Use **＋PWL** to add an analog lane, or apply a path in lane properties. Click 
 Above the grid, enable **Annotation brush**, choose **Above / Below** and one of the eight native colors. Click for one lane cell or drag a continuous interval; Alt+brush erases only the selected side. The **Erase annotations** checkbox provides the same operation on touch devices. Erasing part of a segment preserves its remaining ends and the opposite side. Wave values, labels and nodes stay unchanged.
 
 Each stroke is one undo/redo step; Escape cancels a stroke or exits the idle tool. Normal wheel scrolling does not edit wave values in this tool; Ctrl+wheel still zooms. Inserting/deleting cells moves annotations with them. The native `over`/`under` strings use `1`–`8` for colors, `.` to hold and `0` to stop. Above annotations have a transfer serif; below annotations are bars. Both GUI image exports and CLI rendering modes support them. The imported examples include handshake annotations. Manual annotations do not perform protocol validation.
+
+### Stage brackets and descriptions
+
+Enable **Stage brackets** above the grid and drag across the timeline or waveform to select start/end cycles. Choose round/square brackets and optional text, then save. **Manage stages** also provides numeric ranges, an existing-stage list and deletion. Click a description to edit it. Boundaries use global base-cycle centers (the native gaps convention), independent of a signal's period.
+
+Descriptions appear in a separate rail; non-overlapping intervals share a row, while nested ranges and long text wrap. Escape cancels a drag; canceling the dialog changes nothing. Adding/editing/deleting stages supports undo/redo and preserves waveforms. Whole-column insert/delete shifts stages; deleting a stage boundary removes its pair and description. Existing native dividers are preserved and conflicting boundaries are rejected.
+
+Native `gaps` carries brackets, e.g. `. ( . . ) .`. The GUI-only `stageDescriptions: [{"start":1,"end":4,"text":"Address phase"}]` carries text and is ignored by stock engines. Engines supporting gaps display brackets without descriptions; this GUI's older embedded engine gets both through the outer adapter. JSON round-trip, both image export paths and both companion CLI modes are supported. An importable example is included.

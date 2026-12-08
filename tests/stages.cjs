@@ -1,0 +1,33 @@
+'use strict';
+const assert=require('node:assert/strict');
+const E=require('../SKILL/wavedrom-render/lib/wave-extensions');
+const {renderTraditional}=require('../SKILL/wavedrom-render/lib/render-traditional');
+const {renderModern}=require('../SKILL/wavedrom-render/lib/render-modern');
+const {validate}=require('../SKILL/wavedrom-author/scripts/validate.cjs');
+const source={gaps:'. ( . . ) . .',stageDescriptions:[{start:1,end:4,text:'地址阶段',custom:'keep'}]};
+assert.deepEqual(E.stagePairs(source.gaps),[{start:1,type:'round',end:4}]);
+assert.deepEqual(E.stagePairs('( ( . ) . )').map(p=>[p.start,p.end]),[[0,5],[1,3]]);
+assert.equal(E.editStage({},null,{start:1,end:4,type:'square',text:'地址'}).gaps,'. [ . . ]');
+const original=JSON.stringify(source);const edited=E.editStage(source,{start:1,end:4,type:'round'},{start:2,end:5,type:'round',text:'修改'});
+assert.equal(edited.stageDescriptions[0].custom,'keep');assert.equal(JSON.stringify(source),original);
+assert.deepEqual(E.stagePairs(edited.gaps),[{start:2,type:'round',end:5}]);
+assert.throws(()=>E.editStage(source,null,{start:1,end:5,type:'square',text:'conflict'}));assert.equal(JSON.stringify(source),original);
+const adjacent=E.editStage(source,null,{start:4,end:6,type:'round',text:'数据'});assert(adjacent.gaps.includes(')('));assert.equal(E.stagePairs(adjacent.gaps).length,2);
+assert.deepEqual(E.editStage(source,{start:1,end:4,type:'round'},null),{gaps:undefined,stageDescriptions:undefined});
+const shifted=E.shiftStageAt(source,2,false);assert.deepEqual(E.stagePairs(shifted.gaps).map(p=>[p.start,p.end]),[[1,5]]);assert.equal(shifted.stageDescriptions[0].end,5);
+assert.deepEqual(E.shiftStageAt(shifted,2,true),source);
+assert.deepEqual(E.shiftStageAt(source,1,true),{gaps:undefined,stageDescriptions:undefined});
+assert.equal(E.stageLabels({gaps:source.gaps,stageDescriptions:[{start:1,end:4,text:'long '.repeat(20)}]},20,0).labels[0].lines.length>1,true);
+for(const skin of ['default','narrow'])for(const hscale of [1,2])for(const f of [renderTraditional,renderModern]){
+ const doc={signal:[{name:'clk',wave:'p.......',period:1}],...source,config:{skin,hscale}};
+ const before=JSON.stringify(doc),plain=f({...doc,stageDescriptions:undefined}),described=f(doc);
+ assert.equal(JSON.stringify(doc),before);assert(described.svg.includes('data-stage-marker'));assert(described.svg.includes('地址阶段'));assert(described.height>plain.height);assert.equal(described.width,plain.width);
+ const malicious=f({...doc,stageDescriptions:[{start:1,end:4,text:'<script>alert(1)</script> & note'}]}).svg;
+ assert(!malicious.includes('<script>'));assert(malicious.includes('&lt;script&gt;'));
+}
+const engine=globalThis.window.WaveDrom,skins=require('../SKILL/wavedrom-render/vendor/waveskin');
+const raw=doc=>engine.stringify(engine.renderAny(0,JSON.parse(JSON.stringify(doc)),skins));
+const doc={signal:[{name:'clk',wave:'p.......'}],gaps:source.gaps};
+assert.equal(raw({...doc,stageDescriptions:source.stageDescriptions}),raw(doc),'stock engine must ignore custom descriptions');
+assert.deepEqual(validate({...doc,stageDescriptions:source.stageDescriptions}).errors,[]);assert(validate({...doc,gaps:'. BAD'}).errors.length);assert(validate({...doc,stageDescriptions:[{start:4,end:1,text:'bad'}]}).errors.length);
+console.log('PASS: native pairs/nesting/adjacency, metadata preservation, transactional conflicts, insert/delete shifts, both skins/renderers, wrapping/XML escaping, native description-ignore compatibility and validation');

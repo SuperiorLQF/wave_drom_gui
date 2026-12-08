@@ -6,6 +6,8 @@ function validate(doc){
  const errors=[],warnings=[],nodes=new Set(),spans=[];
  const error=(p,m)=>errors.push(`${p}: ${m}`),warn=(p,m)=>warnings.push(`${p}: ${m}`);
  if(!doc||typeof doc!=='object'||Array.isArray(doc)||!Array.isArray(doc.signal))return{errors:['signal: expected an array'],warnings};
+ if(doc.gaps!==undefined&&(typeof doc.gaps!=='string'||doc.gaps.trim().split(/\s+/).filter(Boolean).some(t=>!['.','0','1','2','3','|','[',']','(',')',')(','((','))','s'].includes(t))))error('gaps','expected space-separated native stage/divider tokens');
+ if(doc.stageDescriptions!==undefined&&(!Array.isArray(doc.stageDescriptions)||doc.stageDescriptions.some(d=>!d||!Number.isInteger(d.start)||!Number.isInteger(d.end)||d.start<0||d.end<=d.start||typeof d.text!=='string'||d.text.length>2000)))error('stageDescriptions','expected GUI extension entries {start, end, text} with integer bounds');
  function visit(items,p){items.forEach((lane,i)=>{
   const at=`${p}[${i}]`;
   if(Array.isArray(lane)){if(typeof lane[0]!=='string')error(at,'group must start with a name');visit(lane.slice(1),at+'.children');return;}

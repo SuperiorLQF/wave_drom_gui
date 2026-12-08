@@ -113,6 +113,105 @@
     }
     const result=chars.join('');return annotationRanges(result).length?result:undefined;
   }
+  const gapTokens=new Set(['.','0','1','2','3','|','[',']','(',')',')(','((','))','s']);
+  function stagePairs(gaps){
+    const tokens=typeof gaps==='string'?gaps.trim().split(/\s+/).filter(Boolean):[],stack=[],pairs=[];
+    const close=(type,end)=>{let i=stack.length-1;while(i>=0&&stack[i].type!==type)i--;if(i>=0){const a=stack.splice(i,1)[0];if(end>a.start)pairs.push({...a,end});}};
+    tokens.forEach((v,t)=>{
+      if(v===')'||v===')(')close('round',t);if(v===']')close('square',t);if(v==='))'){close('round',t);close('round',t);}
+      if(v==='('||v===')(')stack.push({start:t,type:'round'});if(v==='[')stack.push({start:t,type:'square'});if(v==='((')stack.push({start:t,type:'round'},{start:t,type:'round'});
+    });return pairs.sort((a,b)=>a.start-b.start||a.end-b.end);
+  }
+  function editStage(source,old,next){
+    const tokens=typeof source.gaps==='string'?source.gaps.trim().split(/\s+/).filter(Boolean):[];
+    if(tokens.some(v=>!gapTokens.has(v)))throw Error('Unsupported gaps token; preserve it in the code editor');
+    const change=(t,type,side,remove)=>{
+      while(tokens.length<=t)tokens.push('.');const value=tokens[t];
+      const maps=type==='square'?(side==='open'?(remove?{'[':'.'}:{'.':'['}):(remove?{']':'.'}:{'.':']'})):
+        side==='open'?(remove?{'(':'.','((':'(',')(':')'}:{'.':'(',')':')(','(':'(('}):
+        (remove?{')':'.','))':')',')(':'('}:{'.':')','(':')(',')':'))'});
+      if(!Object.hasOwn(maps,value))throw Error('A marker already occupies cycle '+t+'; choose another boundary');tokens[t]=maps[value];
+    };
+    if(old){change(old.start,old.type,'open',true);change(old.end,old.type,'close',true);}
+    if(next){
+      if(!Number.isInteger(next.start)||!Number.isInteger(next.end)||next.start<0||next.end<=next.start||next.end>100000||!['round','square'].includes(next.type)||typeof next.text!=='string'||next.text.length>2000)throw Error('Invalid stage range, style or description');
+      change(next.start,next.type,'open',false);change(next.end,next.type,'close',false);
+    }
+    if(source.stageDescriptions!=null&&!Array.isArray(source.stageDescriptions))throw Error('stageDescriptions must be an array; preserve unsupported metadata in the code editor');
+    let descriptions=Array.isArray(source.stageDescriptions)?JSON.parse(JSON.stringify(source.stageDescriptions)):[];
+    const prior=old?descriptions.find(d=>d?.start===old.start&&d?.end===old.end):null;
+    if(old)descriptions=descriptions.filter(d=>!(d?.start===old.start&&d?.end===old.end));
+    if(next?.text.trim())descriptions.push({...prior,start:next.start,end:next.end,text:next.text});
+    return {gaps:tokens.some(t=>t!=='.')?tokens.join(' '):undefined,stageDescriptions:descriptions.length?descriptions:undefined};
+  }
+  function shiftStageAt(source,col,remove){
+    if(typeof source.gaps!=='string')return source;
+    let current=source;
+    if(remove)for(const p of stagePairs(source.gaps).filter(p=>p.start===col||p.end===col))current=editStage(current,p,null);
+    const tokens=(current.gaps||'').trim().split(/\s+/).filter(Boolean);
+    if(col<tokens.length){if(remove)tokens.splice(col,1);else tokens.splice(col,0,'.');}
+    const descriptions=Array.isArray(current.stageDescriptions)?current.stageDescriptions.map(d=>{
+      if(!d||!Number.isInteger(d.start)||!Number.isInteger(d.end))return d;
+      const shift=n=>remove?(n>col?n-1:n):(n>=col?n+1:n);
+      return {...d,start:shift(d.start),end:shift(d.end)};
+    }):current.stageDescriptions;
+    return {gaps:tokens.some(t=>t!=='.')?tokens.join(' '):undefined,stageDescriptions:descriptions?.length?descriptions:undefined};
+  }
+  function stageLabels(source,unit,shift){
+    const pairs=stagePairs(source.gaps),labels=[],tracks=[];
+    const entries=(Array.isArray(source.stageDescriptions)?source.stageDescriptions:[]).slice().sort((a,b)=>(a?.start||0)-(b?.start||0)||(a?.end||0)-(b?.end||0));
+    for(const entry of entries){
+      if(!entry||typeof entry.text!=='string'||!entry.text.trim()||entry.text.length>2000||!pairs.some(p=>p.start===entry.start&&p.end===entry.end))continue;
+      const width=Math.max(16,(entry.end-entry.start)*unit-12),capacity=Math.max(2,Math.floor(width/6.5));
+      const lines=[];let line='',used=0;
+      for(const ch of entry.text){const n=ch.charCodeAt(0)>255?2:1;if(ch==='\n'){lines.push(line);line='';used=0;continue;}if(used+n>capacity&&line){lines.push(line);line='';used=0;}line+=ch;used+=n;}lines.push(line);
+      const h=Math.max(30,lines.length*16+12),x=((entry.start+entry.end)/2+.5)*unit-shift;
+      let track=tracks.findIndex(t=>t.end<=entry.start);
+      if(track<0){track=tracks.length;tracks.push({end:entry.end,h});}else{tracks[track].end=entry.end;tracks[track].h=Math.max(tracks[track].h,h);}
+      labels.push({x,y:0,h,lines,start:entry.start,end:entry.end,track});
+    }
+    let y=0;for(let i=0;i<tracks.length;i++){for(const label of labels)if(label.track===i)label.y=y;y+=tracks[i].h;}
+    return {labels,height:y};
+  }
+  function stageMarks(gaps,unit,shift,height){
+    if(typeof gaps!=='string'||height<=0)return [];
+    const marks=[];
+    gaps.trim().split(/\s+/).filter(Boolean).forEach((token,t)=>{
+      if(!gapTokens.has(token)||token==='.')return;
+      const paths=[],h=Math.max(1,height-1),square=side=>`M${side*2} 0H${-side*2}V${h}H${side*2}`;
+      const round=(side,offset=0)=>`M${offset+side*2} 0Q${offset-side*2} 0 ${offset-side*2} 4V${Math.max(4,h-4)}Q${offset-side*2} ${h} ${offset+side*2} ${h}`;
+      if(token==='[')paths.push(square(1));if(token===']')paths.push(square(-1));if(token==='(')paths.push(round(1));if(token===')')paths.push(round(-1));
+      if(token===')(')paths.push(round(-1,-3),round(1,3));if(token==='((')paths.push(round(1,-2),round(1,2));if(token==='))')paths.push(round(-1,-2),round(-1,2));
+      if(token==='1'||token==='|')paths.push(`M0 0V${h}`);if(token==='2')paths.push(`M-2 0V${h}`,`M2 0V${h}`);if(token==='3')paths.push(`M-3 0V${h}`,`M0 0V${h}`,`M3 0V${h}`);
+      if(token==='s'){let d='M-2 0';for(let yy=0;yy<h;yy+=12)d+=`Q4 ${Math.min(h,yy+6)} -2 ${Math.min(h,yy+12)}`;paths.push(d);}
+      marks.push({x:(t+.5)*unit-shift,token,paths,width:token.length>1||token==='s'?10:6});
+    });return marks;
+  }
+  function applyNativeStages(tree,source,skin,escapeText=false){
+    const textOf=v=>escapeText?String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):String(v);
+    if(typeof source.gaps!=='string')return tree;
+    const groups=new Map();const walk=n=>{if(!Array.isArray(n))return;const a=n[1];if(a?.id)groups.set(a.id,n);for(const c of n)if(Array.isArray(c))walk(c);};walk(tree);
+    const socket=skin?.[3]?.[1]?.[2]?.[1],xs=Number(socket?.width)||20,hs=Math.max(1,Math.round(Number(source.config?.hscale)||1));
+    const unit=2*xs*hs,start=Number(source.config?.hbounds?.[0])||0,shift=start*2*xs;
+    const gmarks=groups.get('gmarks_0'),gaps=groups.get('wavegaps_0'),lanes=groups.get('lanes_0');
+    if(!gaps||!lanes)return tree;
+    let height=0,width=0;const measure=n=>{if(!Array.isArray(n))return;if(n[0]==='line'&&n[1]?.id?.startsWith('gmark_')){height=Math.max(height,+n[1].y2||0);width=Math.max(width,+n[1].x1||0);}for(const c of n)if(Array.isArray(c))measure(c);};measure(gmarks);
+    if(!height){const flat=[];const flatten=a=>{for(const e of a||[])Array.isArray(e)?flatten(e.slice(1)):flat.push(e);};flatten(source.signal);height=flat.length*30;}
+    const clip='stage-native-clip';const originals=gaps.slice(2).filter(n=>n?.[1]?.id?.startsWith('wavegap_'));
+    const marks=[['defs',{},['clipPath',{id:clip},['rect',{x:0,y:-1,width:width||+tree[1].width,height:height+2}]]]];
+    for(const m of stageMarks(source.gaps,unit,shift,height))marks.push(['g',{'data-stage-marker':m.token,transform:`translate(${m.x},0)`},['rect',{x:-m.width/2,width:m.width,height,fill:'#fff','fill-opacity':.8}],...m.paths.map(d=>['path',{d,fill:'none',stroke:'#000','stroke-width':1}])]);
+    gaps.splice(2,gaps.length-2,['g',{'clip-path':'url(#'+clip+')'},...marks],...originals);
+    const rail=stageLabels(source,unit,shift);
+    if(rail.height){
+      const offset=Number(/translate\(([-+.\deE]+)/.exec(lanes[1].transform||'')?.[1])||0;
+      const children=tree.splice(2),defs=children.filter(n=>['defs','style'].includes(n?.[0])),body=children.filter(n=>!['defs','style'].includes(n?.[0]));
+      const oldH=+tree[1].height;tree[1].height=oldH+rail.height;tree[1].viewBox=`0 0 ${tree[1].width} ${tree[1].height}`;
+      tree.push(...defs,['g',{transform:`translate(0,${rail.height})`},...body]);
+      for(const l of rail.labels)tree.push(['g',{'data-stage-description':`${l.start}:${l.end}`},['title',{},textOf(source.stageDescriptions.find(d=>d?.start===l.start&&d?.end===l.end).text)],...l.lines.map((line,i)=>['text',{x:offset+l.x,y:l.y+17+i*16,style:'font-size:12px;font-family:sans-serif','text-anchor':'middle',fill:'#334155'},textOf(line)])]);
+    }
+    return tree;
+  }
+
   function prepare(source){
     const copy=JSON.parse(JSON.stringify(source));
     function walk(items){for(const e of items||[]){if(Array.isArray(e))walk(e.slice(1));else if(e&&typeof e==='object'){
@@ -184,5 +283,5 @@
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations};
+  return {stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations};
 });

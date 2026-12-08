@@ -19,7 +19,7 @@
 <h1>从画出第一条波形，<br>到精确调整每一拍。</h1>
 <p class="intro">按任务查找操作步骤，配合 8 组真实浏览器录制的 GIF。先看结果，再照着操作；每组演示都显示鼠标位置、修饰键和当前步骤。</p>
 <a class="button" href="./">打开编辑器</a><p class="muted">动图默认不自动播放。点击“播放 GIF”观看，点击“停止播放”回到封面；也可单独打开原尺寸动图。</p>
-<nav class="toc" aria-label="本页目录"><a href="#start">快速上手</a><a href="#shortcuts">快捷操作</a><a href="#zoom">缩放</a><a href="#drag">边界拖动</a><a href="#wheel">单格微调</a><a href="#pulse">毛刺笔刷</a><a href="#erase">清除与删拍</a><a href="#edges">连线样式</a><a href="#annotations">握手标注</a><a href="#analog">占空比与 PWL</a><a href="#save">保存与导出</a><a href="#faq">常见问题</a><a href="#notes">注意事项</a></nav>
+<nav class="toc" aria-label="本页目录"><a href="#start">快速上手</a><a href="#shortcuts">快捷操作</a><a href="#zoom">缩放</a><a href="#drag">边界拖动</a><a href="#wheel">单格微调</a><a href="#pulse">毛刺笔刷</a><a href="#erase">清除与删拍</a><a href="#edges">连线样式</a><a href="#stages">阶段括号</a><a href="#annotations">握手标注</a><a href="#analog">占空比与 PWL</a><a href="#save">保存与导出</a><a href="#faq">常见问题</a><a href="#notes">注意事项</a></nav>
 <section id="start"><div class="number">START HERE</div><h2>三步开始编辑</h2>
 <ol class="steps"><li><strong>打开一个图表。</strong>通过“导入 → 粘贴 WaveJSON”粘贴已有时序，或选择“导入示例”。首次尝试可复制下方的练习数据。</li><li><strong>选工具，再操作。</strong>用 0／1 等笔刷落状态，向右拖动延续；调整边界前改选“选择”并关闭自动连续模式。毛刺笔刷只用于同电平尖刺切换。</li><li><strong>保存可编辑原稿。</strong>完成后下载 JSON；需要图片时再导出 SVG 或 PNG。重要编辑可随时 Ctrl＋Z 撤销。</li></ol>
 <details><summary>展开练习用 WaveJSON</summary><pre><code id="practice-json">{
@@ -82,6 +82,10 @@
 <ul><li>拖涂根据第一个有效格决定本次“去除”还是“添加”；一次拖涂中每格只切换一次。</li><li>段首、正常上升沿和下降沿不作去毛刺处理，<code>010/101</code> 的真实单拍脉冲也不被当作毛刺删除。</li><li>不改变时间长度，节点、连线和其他信号保持原样；不会跨越时钟、总线、未知态、高阻态或间隙。</li><li>编辑区的 <code>1m1</code>／<code>0m0</code> 半高度三角尖刺与 WaveDrom 官方皮肤对应；<code>h/H/l/L</code> 保留其原有垂直沿与箭头形态。</li><li>整次拖涂可以一次撤销；按 <kbd>Esc</kbd>、取消触摸或失去窗口焦点可取消当前笔刷操作。</li></ul>
 <div class="note">选择毛刺笔刷时会退出自动连续模式，并关闭自动去毛刺，避免全自动规则覆盖手动保留的毛刺。原有“一键去毛刺”仍作用于全图；只想修改局部时请使用笔刷。</div>
 <h3>照着做</h3><ol class="steps"><li>点击预览底栏或笔刷栏中的“毛刺”入口。</li><li>点重复的 1／0 去掉该处尖刺；再点延续格可恢复。</li><li>需要处理一段时拖涂过去；起点决定整笔是“去除”还是“添加”。</li></ol><figure class="demo" data-demo="glitch-brush"><div class="demo-frame"><a href="./images/handbook/glitch-brush.gif" target="_blank" rel="noopener" aria-label="单独查看：毛刺：局部去除、恢复与拖涂"><img class="demo-image" src="./images/handbook/glitch-brush.png" data-poster="./images/handbook/glitch-brush.png" data-animation="./images/handbook/glitch-brush.gif" width="900" height="579" loading="lazy" decoding="async" alt="重复的 1／0 显示尖刺；只平滑选中的区域，其余毛刺仍保留。"></a></div><figcaption><strong>毛刺：局部去除、恢复与拖涂</strong><p>重复的 1／0 显示尖刺；只平滑选中的区域，其余毛刺仍保留。</p><div class="demo-controls"><button class="demo-toggle" type="button" aria-pressed="false">播放 GIF</button><a href="./images/handbook/glitch-brush.gif" target="_blank" rel="noopener">单独查看／保存动图 ↗</a><span class="demo-status" aria-live="polite">尚未播放</span></div></figcaption></figure></section>
+<section id="stages"><div class="number">STAGES</div><h2>为一段时间加括号和描述</h2>
+<ol class="steps"><li>打开“阶段括号”，在时间轴或波形区拖选起止拍。</li><li>选择圆／方括号，填写描述并保存。起止标记位于基准拍的中心，与官方 gaps 一致。</li><li>点击上方描述再次编辑，或通过“管理阶段”列表修改和删除。</li></ol>
+<p>描述放在独立阶段栏；相邻阶段共用一行，嵌套或长文本自动分行。Esc 取消拖选，取消弹窗不改数据；修改、删除都可撤销。插入／删除整列时随拍位移动；删除边界拍会移除对应整段。</p>
+<p>括号保存为官方 <code>gaps</code>，文字保存为扩展 <code>stageDescriptions</code>。支持 gaps 的普通引擎只显示括号，自动忽略描述；本工具支持预览和两种图片导出。可导入“阶段括号与描述”示例。</p></section>
 <section id="annotations"><div class="number">HANDSHAKE</div><h2>像笔刷一样标注握手</h2>
 <ol class="steps"><li>打开编辑区上方的“握手标注笔刷”，选择上方／下方和颜色。</li><li>点击一格或拖刷连续区间。上方标注带结束三角，下方显示色条。</li><li>按住 Alt 再拖刷清除当前侧；触屏可勾选“清除标注”。删除中段时保留两端，另一侧和波形内容不变。</li></ol>
 <p>每笔可单步撤销／重做；拖刷中 Esc 取消本笔，空闲时 Esc 退出标注。Ctrl＋滚轮仍可缩放；普通滚轮不会在标注工具下改动信号值。</p>

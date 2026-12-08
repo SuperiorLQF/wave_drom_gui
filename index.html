@@ -1370,6 +1370,7 @@ html[data-mobile] {
 .annotation-toolbar label{display:flex;align-items:center;gap:4px;white-space:nowrap}.annotation-hint{color:var(--muted);font-size:11px}
 #annotationBrushBtn[aria-pressed="true"]{background:var(--acc);color:white}#annotationSwatch{width:16px;height:4px;background:#0074cd;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
 .annotation-mode .cell{cursor:crosshair;touch-action:none}.annotation-brushing{user-select:none}
+.stage-range{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.stage-range label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:100px}.stage-range input,.stage-range select{width:100%;box-sizing:border-box;padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--text)}#stageText{width:100%;box-sizing:border-box}.stage-overlay{position:absolute;left:0;top:0;pointer-events:none;z-index:2}.stage-mode .time-cells,.stage-mode .lane-track{cursor:crosshair;touch-action:none}.stage-selection{position:absolute;top:0;background:#0284c71a;border-left:2px solid #0284c7;border-right:2px solid #0284c7;pointer-events:none;z-index:3}.stage-strip{flex-shrink:0;overflow:hidden}.stage-strip .strip-corner{height:100%;align-items:center}#stageList{max-height:180px;overflow:auto}#stageList .btn{white-space:normal;overflow-wrap:anywhere}#stageMask .modal{max-height:90vh;overflow-y:auto}#stageToolBtn[aria-pressed="true"]{background:var(--acc);color:white}
 </style>
 </head>
 <body>
@@ -1486,6 +1487,8 @@ html[data-mobile] {
       </select>
       <span id="annotationSwatch" aria-hidden="true"></span>
       <label><input id="annotationErase" type="checkbox"><span data-i18n="清除标注">清除标注</span></label>
+      <button class="btn" id="stageToolBtn" type="button" aria-pressed="false" data-i18n="阶段括号">阶段括号</button>
+      <button class="btn ghost" id="stageManageBtn" type="button" data-i18n="管理阶段">管理阶段</button>
       <span class="annotation-hint" data-i18n="拖刷添加 · Alt＋拖刷清除当前侧 · Esc 取消">拖刷添加 · Alt＋拖刷清除当前侧 · Esc 取消</span>
     </div>
     <div class="grid-scroll" id="gridScroll"><div class="grid-inner" id="gridInner"></div></div>
@@ -1547,6 +1550,11 @@ html[data-mobile] {
   <button class="ci-del" type="button" aria-label="删除该拍（整列）">−</button>
 </div>
 
+<div class="modal-mask" id="stageMask"><div class="modal" role="dialog" aria-modal="true" aria-label="阶段括号与描述" data-i18n-aria="阶段括号与描述">
+<h3 data-i18n="阶段括号与描述">阶段括号与描述</h3><p data-i18n="边界位于所选拍的中心，与官方 gaps 一致；描述仅在本工具显示。">边界位于所选拍的中心，与官方 gaps 一致；描述仅在本工具显示。</p>
+<div class="stage-range"><label><span data-i18n="起始拍">起始拍</span><input id="stageStart" type="number" min="0" step="1" aria-label="起始拍" data-i18n-aria="起始拍"></label><label><span data-i18n="结束拍">结束拍</span><input id="stageEnd" type="number" min="1" step="1" aria-label="结束拍" data-i18n-aria="结束拍"></label><label><span data-i18n="括号样式">括号样式</span><select id="stageStyle" aria-label="括号样式" data-i18n-aria="括号样式"><option value="round" data-i18n="圆括号">圆括号</option><option value="square" data-i18n="方括号">方括号</option></select></label></div>
+<label for="stageText" data-i18n="阶段描述（可留空）">阶段描述（可留空）</label><textarea id="stageText" maxlength="2000" rows="3" aria-label="阶段描述" data-i18n-aria="阶段描述"></textarea><div id="stageError" class="m-err" role="status"></div>
+<div class="m-foot"><button id="stageDelete" class="btn ghost" type="button" data-i18n="删除阶段">删除阶段</button><button id="stageCancel" class="btn ghost" type="button" data-i18n="取消">取消</button><button id="stageSave" class="btn primary" type="button" data-i18n="保存阶段">保存阶段</button></div><h4 data-i18n="已有阶段">已有阶段</h4><div id="stageList"></div></div></div>
 <div class="modal-mask" id="pasteMask">
   <div class="modal" role="dialog" aria-modal="true" aria-label="粘贴 WaveJSON" data-i18n-aria="粘贴 WaveJSON">
     <h3 data-i18n="粘贴 WaveJSON">粘贴 WaveJSON</h3>
@@ -1832,6 +1840,105 @@ try { module.exports = WaveSkin; } catch(err) {}
     }
     const result=chars.join('');return annotationRanges(result).length?result:undefined;
   }
+  const gapTokens=new Set(['.','0','1','2','3','|','[',']','(',')',')(','((','))','s']);
+  function stagePairs(gaps){
+    const tokens=typeof gaps==='string'?gaps.trim().split(/\s+/).filter(Boolean):[],stack=[],pairs=[];
+    const close=(type,end)=>{let i=stack.length-1;while(i>=0&&stack[i].type!==type)i--;if(i>=0){const a=stack.splice(i,1)[0];if(end>a.start)pairs.push({...a,end});}};
+    tokens.forEach((v,t)=>{
+      if(v===')'||v===')(')close('round',t);if(v===']')close('square',t);if(v==='))'){close('round',t);close('round',t);}
+      if(v==='('||v===')(')stack.push({start:t,type:'round'});if(v==='[')stack.push({start:t,type:'square'});if(v==='((')stack.push({start:t,type:'round'},{start:t,type:'round'});
+    });return pairs.sort((a,b)=>a.start-b.start||a.end-b.end);
+  }
+  function editStage(source,old,next){
+    const tokens=typeof source.gaps==='string'?source.gaps.trim().split(/\s+/).filter(Boolean):[];
+    if(tokens.some(v=>!gapTokens.has(v)))throw Error('Unsupported gaps token; preserve it in the code editor');
+    const change=(t,type,side,remove)=>{
+      while(tokens.length<=t)tokens.push('.');const value=tokens[t];
+      const maps=type==='square'?(side==='open'?(remove?{'[':'.'}:{'.':'['}):(remove?{']':'.'}:{'.':']'})):
+        side==='open'?(remove?{'(':'.','((':'(',')(':')'}:{'.':'(',')':')(','(':'(('}):
+        (remove?{')':'.','))':')',')(':'('}:{'.':')','(':')(',')':'))'});
+      if(!Object.hasOwn(maps,value))throw Error('A marker already occupies cycle '+t+'; choose another boundary');tokens[t]=maps[value];
+    };
+    if(old){change(old.start,old.type,'open',true);change(old.end,old.type,'close',true);}
+    if(next){
+      if(!Number.isInteger(next.start)||!Number.isInteger(next.end)||next.start<0||next.end<=next.start||next.end>100000||!['round','square'].includes(next.type)||typeof next.text!=='string'||next.text.length>2000)throw Error('Invalid stage range, style or description');
+      change(next.start,next.type,'open',false);change(next.end,next.type,'close',false);
+    }
+    if(source.stageDescriptions!=null&&!Array.isArray(source.stageDescriptions))throw Error('stageDescriptions must be an array; preserve unsupported metadata in the code editor');
+    let descriptions=Array.isArray(source.stageDescriptions)?JSON.parse(JSON.stringify(source.stageDescriptions)):[];
+    const prior=old?descriptions.find(d=>d?.start===old.start&&d?.end===old.end):null;
+    if(old)descriptions=descriptions.filter(d=>!(d?.start===old.start&&d?.end===old.end));
+    if(next?.text.trim())descriptions.push({...prior,start:next.start,end:next.end,text:next.text});
+    return {gaps:tokens.some(t=>t!=='.')?tokens.join(' '):undefined,stageDescriptions:descriptions.length?descriptions:undefined};
+  }
+  function shiftStageAt(source,col,remove){
+    if(typeof source.gaps!=='string')return source;
+    let current=source;
+    if(remove)for(const p of stagePairs(source.gaps).filter(p=>p.start===col||p.end===col))current=editStage(current,p,null);
+    const tokens=(current.gaps||'').trim().split(/\s+/).filter(Boolean);
+    if(col<tokens.length){if(remove)tokens.splice(col,1);else tokens.splice(col,0,'.');}
+    const descriptions=Array.isArray(current.stageDescriptions)?current.stageDescriptions.map(d=>{
+      if(!d||!Number.isInteger(d.start)||!Number.isInteger(d.end))return d;
+      const shift=n=>remove?(n>col?n-1:n):(n>=col?n+1:n);
+      return {...d,start:shift(d.start),end:shift(d.end)};
+    }):current.stageDescriptions;
+    return {gaps:tokens.some(t=>t!=='.')?tokens.join(' '):undefined,stageDescriptions:descriptions?.length?descriptions:undefined};
+  }
+  function stageLabels(source,unit,shift){
+    const pairs=stagePairs(source.gaps),labels=[],tracks=[];
+    const entries=(Array.isArray(source.stageDescriptions)?source.stageDescriptions:[]).slice().sort((a,b)=>(a?.start||0)-(b?.start||0)||(a?.end||0)-(b?.end||0));
+    for(const entry of entries){
+      if(!entry||typeof entry.text!=='string'||!entry.text.trim()||entry.text.length>2000||!pairs.some(p=>p.start===entry.start&&p.end===entry.end))continue;
+      const width=Math.max(16,(entry.end-entry.start)*unit-12),capacity=Math.max(2,Math.floor(width/6.5));
+      const lines=[];let line='',used=0;
+      for(const ch of entry.text){const n=ch.charCodeAt(0)>255?2:1;if(ch==='\n'){lines.push(line);line='';used=0;continue;}if(used+n>capacity&&line){lines.push(line);line='';used=0;}line+=ch;used+=n;}lines.push(line);
+      const h=Math.max(30,lines.length*16+12),x=((entry.start+entry.end)/2+.5)*unit-shift;
+      let track=tracks.findIndex(t=>t.end<=entry.start);
+      if(track<0){track=tracks.length;tracks.push({end:entry.end,h});}else{tracks[track].end=entry.end;tracks[track].h=Math.max(tracks[track].h,h);}
+      labels.push({x,y:0,h,lines,start:entry.start,end:entry.end,track});
+    }
+    let y=0;for(let i=0;i<tracks.length;i++){for(const label of labels)if(label.track===i)label.y=y;y+=tracks[i].h;}
+    return {labels,height:y};
+  }
+  function stageMarks(gaps,unit,shift,height){
+    if(typeof gaps!=='string'||height<=0)return [];
+    const marks=[];
+    gaps.trim().split(/\s+/).filter(Boolean).forEach((token,t)=>{
+      if(!gapTokens.has(token)||token==='.')return;
+      const paths=[],h=Math.max(1,height-1),square=side=>`M${side*2} 0H${-side*2}V${h}H${side*2}`;
+      const round=(side,offset=0)=>`M${offset+side*2} 0Q${offset-side*2} 0 ${offset-side*2} 4V${Math.max(4,h-4)}Q${offset-side*2} ${h} ${offset+side*2} ${h}`;
+      if(token==='[')paths.push(square(1));if(token===']')paths.push(square(-1));if(token==='(')paths.push(round(1));if(token===')')paths.push(round(-1));
+      if(token===')(')paths.push(round(-1,-3),round(1,3));if(token==='((')paths.push(round(1,-2),round(1,2));if(token==='))')paths.push(round(-1,-2),round(-1,2));
+      if(token==='1'||token==='|')paths.push(`M0 0V${h}`);if(token==='2')paths.push(`M-2 0V${h}`,`M2 0V${h}`);if(token==='3')paths.push(`M-3 0V${h}`,`M0 0V${h}`,`M3 0V${h}`);
+      if(token==='s'){let d='M-2 0';for(let yy=0;yy<h;yy+=12)d+=`Q4 ${Math.min(h,yy+6)} -2 ${Math.min(h,yy+12)}`;paths.push(d);}
+      marks.push({x:(t+.5)*unit-shift,token,paths,width:token.length>1||token==='s'?10:6});
+    });return marks;
+  }
+  function applyNativeStages(tree,source,skin,escapeText=false){
+    const textOf=v=>escapeText?String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):String(v);
+    if(typeof source.gaps!=='string')return tree;
+    const groups=new Map();const walk=n=>{if(!Array.isArray(n))return;const a=n[1];if(a?.id)groups.set(a.id,n);for(const c of n)if(Array.isArray(c))walk(c);};walk(tree);
+    const socket=skin?.[3]?.[1]?.[2]?.[1],xs=Number(socket?.width)||20,hs=Math.max(1,Math.round(Number(source.config?.hscale)||1));
+    const unit=2*xs*hs,start=Number(source.config?.hbounds?.[0])||0,shift=start*2*xs;
+    const gmarks=groups.get('gmarks_0'),gaps=groups.get('wavegaps_0'),lanes=groups.get('lanes_0');
+    if(!gaps||!lanes)return tree;
+    let height=0,width=0;const measure=n=>{if(!Array.isArray(n))return;if(n[0]==='line'&&n[1]?.id?.startsWith('gmark_')){height=Math.max(height,+n[1].y2||0);width=Math.max(width,+n[1].x1||0);}for(const c of n)if(Array.isArray(c))measure(c);};measure(gmarks);
+    if(!height){const flat=[];const flatten=a=>{for(const e of a||[])Array.isArray(e)?flatten(e.slice(1)):flat.push(e);};flatten(source.signal);height=flat.length*30;}
+    const clip='stage-native-clip';const originals=gaps.slice(2).filter(n=>n?.[1]?.id?.startsWith('wavegap_'));
+    const marks=[['defs',{},['clipPath',{id:clip},['rect',{x:0,y:-1,width:width||+tree[1].width,height:height+2}]]]];
+    for(const m of stageMarks(source.gaps,unit,shift,height))marks.push(['g',{'data-stage-marker':m.token,transform:`translate(${m.x},0)`},['rect',{x:-m.width/2,width:m.width,height,fill:'#fff','fill-opacity':.8}],...m.paths.map(d=>['path',{d,fill:'none',stroke:'#000','stroke-width':1}])]);
+    gaps.splice(2,gaps.length-2,['g',{'clip-path':'url(#'+clip+')'},...marks],...originals);
+    const rail=stageLabels(source,unit,shift);
+    if(rail.height){
+      const offset=Number(/translate\(([-+.\deE]+)/.exec(lanes[1].transform||'')?.[1])||0;
+      const children=tree.splice(2),defs=children.filter(n=>['defs','style'].includes(n?.[0])),body=children.filter(n=>!['defs','style'].includes(n?.[0]));
+      const oldH=+tree[1].height;tree[1].height=oldH+rail.height;tree[1].viewBox=`0 0 ${tree[1].width} ${tree[1].height}`;
+      tree.push(...defs,['g',{transform:`translate(0,${rail.height})`},...body]);
+      for(const l of rail.labels)tree.push(['g',{'data-stage-description':`${l.start}:${l.end}`},['title',{},textOf(source.stageDescriptions.find(d=>d?.start===l.start&&d?.end===l.end).text)],...l.lines.map((line,i)=>['text',{x:offset+l.x,y:l.y+17+i*16,style:'font-size:12px;font-family:sans-serif','text-anchor':'middle',fill:'#334155'},textOf(line)])]);
+    }
+    return tree;
+  }
+
   function prepare(source){
     const copy=JSON.parse(JSON.stringify(source));
     function walk(items){for(const e of items||[]){if(Array.isArray(e))walk(e.slice(1));else if(e&&typeof e==='object'){
@@ -1903,7 +2010,7 @@ try { module.exports = WaveSkin; } catch(err) {}
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations};
+  return {stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations};
 });
 /* END WAVE EXTENSIONS */
 </script>
@@ -1912,6 +2019,14 @@ try { module.exports = WaveSkin; } catch(err) {}
 /* WaveDrom 可视化编辑器 —— 单文件应用逻辑 */
 /* ---------- 界面语言（顶栏地球按钮）：中文为基准，英文走词典；默认跟随系统 ---------- */
 const I18N_EN = {
+  '请先添加至少两个时间单位的波形。':'Add a waveform spanning at least two time units first.',
+  '拖选阶段起止拍 · 点击描述编辑 · Esc 取消':'Drag stage boundaries · Click descriptions to edit · Esc cancels',
+  '阶段括号':'Stage brackets', '管理阶段':'Manage stages', '阶段括号与描述':'Stage brackets and descriptions', '阶段':'Stages', '无描述':'No description',
+  '起始拍':'Start cycle', '结束拍':'End cycle', '括号样式':'Bracket style', '圆括号':'Round brackets', '方括号':'Square brackets', '阶段描述':'Stage description', '阶段描述（可留空）':'Stage description (optional)',
+  '删除阶段':'Delete stage', '保存阶段':'Save stage', '已有阶段':'Existing stages', '还没有阶段括号，可拖选时间轴添加。':'No stage brackets. Drag across the timeline to add one.',
+  '边界位于所选拍的中心，与官方 gaps 一致；描述仅在本工具显示。':'Markers use cycle centers, matching native gaps; descriptions are a GUI extension.',
+  '阶段边界必须位于已有波形范围内，且结束拍晚于起始拍。':'Boundaries must be inside the waveform, with end after start.',
+
   '握手标注':'Handshake annotations', '握手标注笔刷':'Annotation brush', '标注位置':'Annotation position', '标注颜色':'Annotation color',
   '上方':'Above', '下方':'Below', '清除标注':'Erase annotations', '拖刷添加 · Alt＋拖刷清除当前侧 · Esc 取消':'Brush to annotate · Alt+brush erases this side · Esc cancels',
   '黑色':'Black', '红色':'Red', '绿色':'Green', '蓝色':'Blue', '品红':'Magenta', '金色':'Gold', '深绿':'Dark green', '紫色':'Purple',
@@ -3067,6 +3182,11 @@ const EXAMPLES = [
       { name: 'D', wave: '0..1..0', phase: 0.5 },
     ],
     edge: ['b-|a t1', 'a-|c t2', 'b-|-c t3', 'c-|->e t4', 'e-|>f more text', 'e|->d t6', 'c-g', 'f-h', 'g<->h 3 ms', 'i+j 5 ms'] } },
+  {name:'阶段括号与描述',json:{signal:[
+    {name:'clk',wave:'p.........'},
+    {name:'valid',wave:'0.1.....0.'},
+    {name:'data',wave:'x.=..=..x.',data:['ADDR','DATA']},
+  ],gaps:'. [ . . ] ( . . ) .',stageDescriptions:[{start:1,end:4,text:'地址阶段'},{start:5,end:8,text:'数据阶段'}],head:{tick:0}}},
   { name:'握手标注',json:{signal:[
     {name:'clk',wave:'p.........'},
     {name:'valid',wave:'0.1...0...',over:'00004.0...',under:'002.0.....'},
@@ -4734,6 +4854,7 @@ function renderGrid() {
       }
       return cells;
     })());
+  const stageRail=buildStageRail(win,colCount);if(stageRail)inner.appendChild(stageRail);
   inner.appendChild(timeRow);
 
   const frag = document.createDocumentFragment();
@@ -4771,6 +4892,7 @@ function renderGrid() {
   bindNameSplit(h('div', { class: 'name-split', title: i18n('拖动调整信号列宽 · 双击恢复自动') }), inner);
   thinGridTicks();
   renderMiniEdges();
+  renderStageOverlay();
   if (autoChain && chainSel) restoreChainSelHighlight();
   if (colInsCol !== null) anchorColIns(); // 重建后胶囊跟着重新定位（列增减 / 滚动都会变）
 }
@@ -5557,10 +5679,11 @@ function renderPreview(prebuilt) {
       json.edge = json.edge.filter(x => typeof x === 'string');
       if (!json.edge.length) delete json.edge;
     }
-    const extended = (() => { let found = false; walkTree(state.tree, n => { if (n.pwl || (n.duty != null && n.duty !== .5) || typeof n.extras?.over === 'string' || typeof n.extras?.under === 'string') found = true; }); return found; })();
+    const extended = (() => { let found = typeof json.gaps === 'string'; walkTree(state.tree, n => { if (n.pwl || (n.duty != null && n.duty !== .5) || typeof n.extras?.over === 'string' || typeof n.extras?.under === 'string') found = true; }); return found; })();
     if (extended) {
       const rendered = window.WaveDrom.renderAny(0, WDWaveExtensions.prepare(json), window.WaveSkin);
       const tree = WDWaveExtensions.applyNativeDuty(rendered, json, window.WaveSkin[state.skin] || window.WaveSkin.default);
+      WDWaveExtensions.applyNativeStages(tree,json,window.WaveSkin[state.skin] || window.WaveSkin.default);
       // Set attributes as data; do not inject untrusted labels through innerHTML.
       const make = node => {
         if (!Array.isArray(node)) return document.createTextNode(String(node ?? ''));
@@ -5985,6 +6108,9 @@ function toggleSameLevelGlitch(lane, t, mode = null) {
 /* Native over/under annotations are edited separately from waveform slots. */
 let annotationGesture = null;
 function syncAnnotationTool(){
+  $('#stageToolBtn')?.setAttribute('aria-pressed',String(state.tool.type==='stage'));
+  $('#gridInner')?.classList.toggle('stage-mode',state.tool.type==='stage');
+  const hint=$('.annotation-toolbar .annotation-hint');if(hint){const key=state.tool.type==='stage'?'拖选阶段起止拍 · 点击描述编辑 · Esc 取消':'拖刷添加 · Alt＋拖刷清除当前侧 · Esc 取消';hint.dataset.i18n=key;hint.textContent=i18n(key);}
   const active=state.tool.type==='annotation';
   $('#annotationBrushBtn')?.setAttribute('aria-pressed',String(active));
   $('#gridInner')?.classList.toggle('annotation-mode',active);
@@ -5994,6 +6120,92 @@ function activateAnnotationBrush(){
   setBrush('select');state.tool={type:'annotation'};syncAnnotationTool();
   document.querySelectorAll('[data-brush]').forEach(b=>b.classList.remove('active'));
 }
+/* Stage boundaries use official gaps token centers, in global base-cycle units. */
+let stageEditing=null,stageGesture=null;
+function stageSource(){return {gaps:state.extras.gaps,stageDescriptions:state.extras.stageDescriptions};}
+function stageLimit(){return Math.max(0,...allLanes().map(l=>laneUnits(l)))-1;}
+function stageDescription(p){return (Array.isArray(state.extras.stageDescriptions)?state.extras.stageDescriptions:[]).find(d=>d?.start===p.start&&d?.end===p.end)?.text||'';}
+function adoptStageEdit(result){for(const key of ['gaps','stageDescriptions']){if(result[key]===undefined)delete state.extras[key];else state.extras[key]=result[key];}}
+function refreshStageList(){
+  const list=$('#stageList');list.textContent='';
+  for(const p of WDWaveExtensions.stagePairs(state.extras.gaps)){
+    const b=h('button',{type:'button',class:'btn ghost',style:'display:block;width:100%;text-align:left;margin:4px 0'},`${p.start}–${p.end} · ${p.type==='square'?'[ ]':'( )'} · ${stageDescription(p)||i18n('无描述')}`);
+    b.addEventListener('click',()=>openStageEditor(p.start,p.end,p));list.appendChild(b);
+  }
+  if(!list.children.length)list.appendChild(h('p',null,i18n('还没有阶段括号，可拖选时间轴添加。')));
+}
+function openStageEditor(start=0,end=Math.min(2,stageLimit()),old=null){
+  if(stageLimit()<1){toast(i18n('请先添加至少两个时间单位的波形。'),true);return;}
+  closePop();stageEditing=old?{...old}:null;
+  $('#stageStart').value=start;$('#stageEnd').value=end;$('#stageStyle').value=old?.type||'round';$('#stageText').value=old?stageDescription(old):'';
+  $('#stageError').textContent='';$('#stageDelete').hidden=!old;
+  refreshStageList();$('#stageMask').classList.add('open');
+  setTimeout(()=>$('#stageText').focus(),0);
+}
+function buildStageRail(win,colCount){
+  const layout=WDWaveExtensions.stageLabels(stageSource(),gridCellW(),win.a*gridCellW());if(!layout.height)return null;
+  const row=h('div',{class:'strip stage-strip',style:`height:${layout.height}px`},h('div',{class:'strip-corner'},i18n('阶段')));
+  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('class','stage-labels');svg.setAttribute('width',colCount*gridCellW());svg.setAttribute('height',layout.height);
+  for(const l of layout.labels){
+    const group=document.createElementNS(NS,'g');group.dataset.stageDescription=`${l.start}:${l.end}`;group.setAttribute('role','button');group.setAttribute('tabindex','0');group.style.cursor='pointer';
+    const hit=document.createElementNS(NS,'rect');hit.setAttribute('x',l.x-Math.max(16,(l.end-l.start)*gridCellW())/2);hit.setAttribute('y',l.y);hit.setAttribute('width',Math.max(16,(l.end-l.start)*gridCellW()));hit.setAttribute('height',l.h);hit.setAttribute('fill','transparent');group.appendChild(hit);
+    l.lines.forEach((line,i)=>{const text=document.createElementNS(NS,'text');text.setAttribute('x',l.x);text.setAttribute('y',l.y+17+i*16);text.setAttribute('text-anchor','middle');text.setAttribute('font-size','12');text.setAttribute('fill',cssVar('--wave-ink')||cssVar('--text'));text.textContent=line;group.appendChild(text);});
+    const edit=()=>{const p=WDWaveExtensions.stagePairs(state.extras.gaps).find(p=>p.start===l.start&&p.end===l.end);if(p)openStageEditor(p.start,p.end,p);};
+    group.addEventListener('click',edit);group.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();edit();}});svg.appendChild(group);
+  }row.appendChild(svg);return row;
+}
+function renderStageOverlay(){
+  const inner=$('#gridInner');inner.querySelector('svg.stage-overlay')?.remove();
+  const rows=[...inner.children].filter(c=>c.classList.contains('lane-row')||c.classList.contains('time-row')||c.classList.contains('strip'));
+  let y=0,top=null,bottom=0;for(const r of rows){if(r.classList.contains('lane-row')){if(top===null)top=y;bottom=y+r.offsetHeight;}y+=r.offsetHeight;}
+  if(top===null||typeof state.extras.gaps!=='string')return;
+  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'),win=gridWindow();
+  const namew=inner.querySelector('.time-corner').offsetWidth,width=namew+(win.b-win.a)*gridCellW();
+  svg.setAttribute('class','stage-overlay');svg.setAttribute('width',width);svg.setAttribute('height',y);svg.setAttribute('viewBox',`0 0 ${width} ${y}`);
+  const defs=document.createElementNS(NS,'defs'),cp=document.createElementNS(NS,'clipPath'),rect=document.createElementNS(NS,'rect');cp.setAttribute('id','stage-grid-clip');rect.setAttribute('x',namew);rect.setAttribute('y',top);rect.setAttribute('width',width-namew);rect.setAttribute('height',bottom-top);cp.appendChild(rect);defs.appendChild(cp);svg.appendChild(defs);
+  for(const m of WDWaveExtensions.stageMarks(state.extras.gaps,gridCellW(),win.a*gridCellW(),bottom-top)){
+    const outer=document.createElementNS(NS,'g');outer.setAttribute('clip-path','url(#stage-grid-clip)');outer.dataset.stageMarker=m.token;
+    const group=document.createElementNS(NS,'g');group.setAttribute('transform',`translate(${namew+m.x},${top})`);
+    const bg=document.createElementNS(NS,'rect');bg.setAttribute('x',-m.width/2);bg.setAttribute('width',m.width);bg.setAttribute('height',bottom-top);bg.setAttribute('fill',cssVar('--wave-bg')||cssVar('--bg'));bg.setAttribute('opacity','.8');group.appendChild(bg);
+    for(const d of m.paths){const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('fill','none');p.setAttribute('stroke',cssVar('--wave-ink')||cssVar('--text'));p.setAttribute('stroke-width','1');group.appendChild(p);}outer.appendChild(group);svg.appendChild(outer);
+  }inner.appendChild(svg);
+}
+function bindStageTool(inner){
+  $('#stageToolBtn').addEventListener('click',()=>{if(state.tool.type==='stage')setBrush('select');else{if(autoChain)exitAutoChain();setBrush('select');state.tool={type:'stage'};syncAnnotationTool();document.querySelectorAll('[data-brush]').forEach(b=>b.classList.remove('active'));}});
+  $('#stageManageBtn').addEventListener('click',()=>openStageEditor());
+  $('#stageCancel').addEventListener('click',()=>$('#stageMask').classList.remove('open'));
+  $('#stageMask').addEventListener('click',e=>{if(e.target===$('#stageMask'))$('#stageMask').classList.remove('open');});
+  $('#stageSave').addEventListener('click',()=>{
+    try{
+      const next={start:Number($('#stageStart').value),end:Number($('#stageEnd').value),type:$('#stageStyle').value,text:$('#stageText').value};
+      if($('#stageStart').value===''||$('#stageEnd').value===''||!Number.isInteger(next.start)||!Number.isInteger(next.end)||next.start<0||next.end<=next.start||next.end>stageLimit())throw Error(i18n('阶段边界必须位于已有波形范围内，且结束拍晚于起始拍。'));
+      const result=WDWaveExtensions.editStage(stageSource(),stageEditing,next);adoptStageEdit(result);lastCommitTag=null;commitTag='stage';update(true);$('#stageMask').classList.remove('open');
+    }catch(e){$('#stageError').textContent=e.message;}
+  });
+  $('#stageDelete').addEventListener('click',()=>{
+    if(!stageEditing)return;
+    try{adoptStageEdit(WDWaveExtensions.editStage(stageSource(),stageEditing,null));lastCommitTag=null;commitTag='stage';update(true);$('#stageMask').classList.remove('open');}catch(e){$('#stageError').textContent=e.message;}
+  });
+  const colAt=ev=>{const r=inner.querySelector('.time-cells')?.getBoundingClientRect();return r?Math.max(0,Math.min(stageLimit(),Math.floor((ev.clientX-r.left)/gridCellW())+gridWindow().a)):null;};
+  let suppress=false;
+  const highlight=()=>{inner.querySelector('.stage-selection')?.remove();if(!stageGesture)return;const a=Math.min(stageGesture.a,stageGesture.b),b=Math.max(stageGesture.a,stageGesture.b),name=inner.querySelector('.time-corner').offsetWidth;inner.appendChild(h('div',{class:'stage-selection',style:`left:${name+(a+.5-gridWindow().a)*gridCellW()}px;width:${Math.max(2,(b-a)*gridCellW())}px;height:${inner.scrollHeight}px`}));};
+  const finish=cancel=>{
+    const g=stageGesture;if(!g)return;stageGesture=null;inner.querySelector('.stage-selection')?.remove();try{inner.releasePointerCapture(g.pointer);}catch(e){}suppress=true;
+    if(cancel)return;
+    if(g.a===g.b){const old=WDWaveExtensions.stagePairs(state.extras.gaps).filter(p=>p.start<=g.a&&p.end>=g.a).sort((a,b)=>(a.end-a.start)-(b.end-b.start))[0];if(old){openStageEditor(old.start,old.end,old);return;}}
+    const a=Math.min(g.a,g.b),b=Math.max(g.a,g.b);openStageEditor(a,b===a?Math.min(stageLimit(),a+1):b);
+  };
+  inner.addEventListener('pointerdown',ev=>{if(state.tool.type!=='stage'||ev.button!==0||ev.ctrlKey||ev.metaKey||!ev.target.closest('.time-cells,.lane-track'))return;ev.preventDefault();ev.stopImmediatePropagation();const t=colAt(ev);if(t===null||stageLimit()<1)return;stageGesture={a:t,b:t,pointer:ev.pointerId};try{inner.setPointerCapture(ev.pointerId);}catch(e){}highlight();},true);
+  window.addEventListener('pointermove',ev=>{if(stageGesture?.pointer!==ev.pointerId)return;ev.preventDefault();ev.stopImmediatePropagation();stageGesture.b=colAt(ev);highlight();},true);
+  window.addEventListener('pointerup',ev=>{if(stageGesture?.pointer===ev.pointerId){ev.preventDefault();ev.stopImmediatePropagation();finish(false);}},true);
+  window.addEventListener('pointercancel',ev=>{if(stageGesture?.pointer===ev.pointerId)finish(true);},true);
+  inner.addEventListener('lostpointercapture',ev=>{if(stageGesture?.pointer===ev.pointerId)finish(true);});window.addEventListener('blur',()=>finish(true));
+  window.addEventListener('keydown',ev=>{if(stageGesture&&(ev.ctrlKey||ev.metaKey)&&/^[zy]$/i.test(ev.key)){ev.preventDefault();ev.stopImmediatePropagation();finish(true);return;}if(ev.key==='Escape'){if(stageGesture){ev.preventDefault();ev.stopImmediatePropagation();finish(true);}else if($('#stageMask').classList.contains('open')){ev.preventDefault();ev.stopImmediatePropagation();$('#stageMask').classList.remove('open');}else if(state.tool.type==='stage'&&!ev.target.closest('input,textarea,select,[contenteditable]')){ev.preventDefault();ev.stopImmediatePropagation();setBrush('select');}}},true);
+  inner.addEventListener('click',ev=>{if(suppress){ev.preventDefault();ev.stopImmediatePropagation();suppress=false;}},true);
+  inner.addEventListener('wheel',ev=>{if(stageGesture){ev.preventDefault();ev.stopImmediatePropagation();}else if(state.tool.type==='stage'&&!ev.ctrlKey)ev.stopImmediatePropagation();},{capture:true,passive:false});
+  inner.addEventListener('contextmenu',ev=>{if(state.tool.type==='stage'){ev.preventDefault();ev.stopImmediatePropagation();}},true);
+}
+
 function bindAnnotationBrush(inner){
   const button=$('#annotationBrushBtn');
   button.addEventListener('click',()=>state.tool.type==='annotation'?setBrush('select'):activateAnnotationBrush());
@@ -6402,6 +6614,7 @@ function insertCycleAt(col) {
   let n = 0;
   eachLane(lane => { if (insertLaneCycle(lane, cycleSlotOf(lane, col))) n++; });
   if (n) {
+    adoptStageEdit(WDWaveExtensions.shiftStageAt(stageSource(),col,false));
     state.head.tick = shiftTickArray(state.head.tick, col, false);
     state.head.tock = shiftTickArray(state.head.tock, col, false);
     state.foot.tick = shiftTickArray(state.foot.tick, col, false);
@@ -6421,6 +6634,7 @@ function removeCycleAt(col) {
   let n = 0, edges = 0;
   eachLane(lane => { const r = removeLaneCycle(lane, cycleSlotOf(lane, col)); if (r >= 0) { n++; edges += r; } });
   if (n) {
+    adoptStageEdit(WDWaveExtensions.shiftStageAt(stageSource(),col,true));
     state.head.tick = shiftTickArray(state.head.tick, col, true);
     state.head.tock = shiftTickArray(state.head.tock, col, true);
     state.foot.tick = shiftTickArray(state.foot.tick, col, true);
@@ -7261,6 +7475,7 @@ function bindBoundaryDrag(inner) {
 /* 网格事件委托 */
 function bindGrid() {
   const inner = $('#gridInner');
+  bindStageTool(inner);
   bindAnnotationBrush(inner);
   bindGlitchBrush(inner);
   bindBoundaryDrag(inner);
@@ -8797,6 +9012,10 @@ function buildEditorSvg() {
 
   rows.forEach(r => {
     const y = rowY.get(r), h = r.offsetHeight;
+    if (r.classList.contains('stage-strip')) {
+      el('rect',{x:0,y,width:W,height:h,fill:waveBg()},svg);
+      const rail=r.querySelector('svg.stage-labels');if(rail){const c=rail.cloneNode(true);c.setAttribute('x',nameW);c.setAttribute('y',y);svg.appendChild(c);}return;
+    }
     if (r.classList.contains('strip')) {
       const st = r.querySelector('.strip-text');
       el('rect', { x: 0, y, width: W, height: h, fill: waveBg() }, svg);
@@ -8883,6 +9102,8 @@ function buildEditorSvg() {
     c.setAttribute('x', 0); c.setAttribute('y', 0);
     svg.appendChild(c);
   }
+
+  const stageOverlay=inner.querySelector('svg.stage-overlay');if(stageOverlay){const c=stageOverlay.cloneNode(true);c.setAttribute('x',0);c.setAttribute('y',0);svg.appendChild(c);}
 
   /* 名称列最后绘制，盖住穿过的边线（对齐屏幕上的 sticky 表现）。
      范围 = 顶部刻度行到最末的刻度行：head/foot 的文字条（标题、底部说明）本身是整幅的一条，

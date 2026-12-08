@@ -179,7 +179,7 @@ function parseDoc(j) {
     tree: [], edges: [],
     head: { text: '', tick: null, every: null, tock: null },
     foot: { text: '', tick: null, every: null, tock: null },
-    hscale: 1, busJoin: 'auto', hb: null,
+    hscale: 1, busJoin: 'auto', hb: null, gaps:j.gaps, stageDescriptions:j.stageDescriptions,
   };
   const sig = Array.isArray(j.signal) ? j.signal : [];
   sig.forEach(e => st.tree.push(parseEntry(e)));
@@ -828,6 +828,8 @@ function renderModern(source, opts = {}) {
   const rows = [];               // { type, y, h, ...data }
   let y = 0;
   if (H.text) { rows.push({ type: 'headtext', y, h: STRIP_H }); y += STRIP_H; }
+  const stageRail=extensions.stageLabels(st,gw,winX);
+  if(stageRail.height){rows.push({type:'stage',y,h:stageRail.height});y+=stageRail.height;}
   rows.push({ type: 'time', y, h: TIME_H }); y += TIME_H;
   const flat = allLanes(st.tree);
   const rowRef = {};             // lane.id-ish -> {y,h} via index; we key by lane object
@@ -880,6 +882,11 @@ function renderModern(source, opts = {}) {
   const footTL = footNums ? tickLabels(footBase, win.b) : { L: [], offset: 0 };
 
   for (const r of rows) {
+    if(r.type==='stage'){
+      content+=tag('rect',{x:0,y:r.y,width:W,height:r.h,fill:C.bg});
+      for(const l of stageRail.labels)content+=tag('g',{'data-stage-description':`${l.start}:${l.end}`},l.lines.map((line,i)=>tag('text',{x:namew+l.x,y:r.y+l.y+17+i*16,'text-anchor':'middle','font-size':12,'font-family':FONT_UI,fill:C.text},esc(line))).join(''));
+      continue;
+    }
     if (r.type === 'headtext' || r.type === 'foottext') {
       const t = r.type === 'headtext' ? H.text : F.text;
       /* 整条通宽：head/foot 是独立的一条，名称列的底色与分界线不到这里 */
@@ -924,6 +931,15 @@ function renderModern(source, opts = {}) {
     } else if (r.type === 'group' || r.type === 'spacer') {
       content += tag('line', { x1: 0, y1: r.y + r.h, x2: W, y2: r.y + r.h, stroke: C.lineSoft });
     }
+  }
+
+  let stageLayer='';
+  const stageRows=rows.filter(r=>['lane','group','spacer'].includes(r.type));
+  if(stageRows.length&&typeof st.gaps==='string'){
+    const top=stageRows[0].y,bottom=stageRows.at(-1).y+stageRows.at(-1).h;
+    const clip='stage-modern-clip';
+    stageLayer+=tag('defs',{},tag('clipPath',{id:clip},tag('rect',{x:namew,y:top,width:colsW,height:bottom-top})));
+    for(const m of extensions.stageMarks(st.gaps,gw,winX,bottom-top))stageLayer+=tag('g',{'data-stage-marker':m.token,'clip-path':'url(#'+clip+')'},tag('g',{transform:`translate(${namew+m.x},${top})`},tag('rect',{x:-m.width/2,width:m.width,height:bottom-top,fill:C.bg,opacity:.8})+m.paths.map(d=>tag('path',{d,fill:'none',stroke:C.muted,'stroke-width':1})).join('')));
   }
 
   /* --- edge overlay (port of renderMiniEdges) --- */
@@ -1120,7 +1136,7 @@ function renderModern(source, opts = {}) {
      名称列默认与波形区同底色（C.bg，右缘分割线保留），对齐编辑器「信号名底色 = 与波形同色」的默认。
      范围 = 刻度行到最后一个刻度行：head/foot 的文字条（标题、底部说明）不该被名称列底色与
      分界线切开（它们本身是整幅的一条），但顶部/底部刻度行属于网格区，分界线照画 */
-  const bodyRows = rows.filter(r => r.type !== 'headtext' && r.type !== 'foottext');
+  const bodyRows = rows.filter(r => r.type !== 'headtext' && r.type !== 'foottext' && r.type !== 'stage');
   const bodyTop = bodyRows.length ? bodyRows[0].y : 0;
   const bodyBot = bodyRows.length ? bodyRows[bodyRows.length - 1].y + bodyRows[bodyRows.length - 1].h : totalH;
   nameLayer += tag('rect', { x: 0, y: bodyTop, width: namew, height: Math.max(0, bodyBot - bodyTop), fill: C.bg });
@@ -1148,7 +1164,7 @@ function renderModern(source, opts = {}) {
     }
   }
 
-  const svgBody = bg + content + edgeLayer + nameLayer;
+  const svgBody = bg + content + stageLayer + edgeLayer + nameLayer;
 
   // Optional self-contained font embedding (see fonts.config.json + lib/font-embed.js).
   // Collect the characters actually drawn (for optional subsetting), then prepend
