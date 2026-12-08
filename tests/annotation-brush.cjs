@@ -1,0 +1,60 @@
+// CHROMIUM_PATH=/usr/bin/chromium node tests/annotation-brush.cjs
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
+const {chromium}=require('playwright');const E=require('../SKILL/wavedrom-render/lib/wave-extensions');
+const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(__dirname,'../index.html')))});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ try{
+  const page=await browser.newPage({locale:'zh-CN',viewport:{width:1500,height:1000}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>appReady);
+  const doc={signal:[{name:'valid',wave:'0.1.....0...',node:'..a.........'},{name:'data',wave:'x.=...=x....',data:['A','B']}],config:{skin:'narrow',busJoin:'joined'}};
+  await page.evaluate(d=>{storeSet('wdgui-autoscale','0');applyDocJSON(d);undoStack.length=0;redoStack.length=0;undoBase=JSON.stringify(buildJSON());lastCommitTag=null;},doc);
+  const read=()=>page.evaluate(()=>buildJSON());
+  const clean=d=>({...d,signal:d.signal.map(({over,under,...s})=>s)});
+  const range=(d,i,side)=>E.annotationRanges(d.signal[i][side]);
+  const box=async(i,t)=>{const id=await page.evaluate(i=>allLanes()[i].id,i);return page.locator(`.cell[data-lane="${id}"][data-t="${t}"]`).boundingBox()};
+  const stroke=async(i,a,b,{alt=false,cancel=false}={})=>{
+   const from=await box(i,a),to=await box(i,b);
+   if(alt)await page.keyboard.down('Alt');await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();
+   await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:10});if(cancel)await page.keyboard.press('Escape');
+   await page.mouse.up();if(alt)await page.keyboard.up('Alt');await page.waitForTimeout(80);
+  };
+  const before=await read();await page.locator('#annotationBrushBtn').click();
+  await stroke(0,2,5);const painted=await read();
+  assert.deepEqual(clean(painted),before,'annotations must not alter waves, labels or nodes');
+  assert.deepEqual(range(painted,0,'over'),[{start:2,end:6,color:E.annotationColors[4],closed:true}]);
+  assert.equal(await page.evaluate(()=>undoStack.length),1,'one stroke is one undo');
+  assert(await page.locator('#gridInner [data-handshake="over"]').count()>0);
+  await page.evaluate(()=>doUndo());assert.deepEqual(await read(),before);await page.evaluate(()=>doRedo());assert.deepEqual(await read(),painted);
+  await page.locator('#annotationSide').selectOption('under');await page.locator('#annotationColor').selectOption('7');await stroke(0,1,6);
+  const both=await read();assert.equal(both.signal[0].over,painted.signal[0].over);assert.equal(range(both,0,'under')[0].color,E.annotationColors[7]);
+  await stroke(0,3,4,{alt:true});const erased=await read();
+  assert.equal(erased.signal[0].over,both.signal[0].over,'Alt erases only selected side');
+  assert.deepEqual(range(erased,0,'under').map(r=>[r.start,r.end]),[[1,3],[5,7]]);
+  assert.deepEqual(clean(erased),before,'Alt annotation erase must not invoke waveform tail dragging');
+  const count=await page.evaluate(()=>undoStack.length);await stroke(0,9,10,{alt:true});assert.deepEqual(await read(),erased);assert.equal(await page.evaluate(()=>undoStack.length),count,'erasing an empty interval is a no-op');
+  await page.locator('#annotationErase').check();await stroke(0,5,6);assert.deepEqual(range(await read(),0,'under').map(r=>[r.start,r.end]),[[1,3]]);await page.locator('#annotationErase').uncheck();
+  const saved=await read();await page.locator('#annotationColor').selectOption('2');await stroke(1,2,5,{cancel:true});assert.deepEqual(await read(),saved,'Escape restores all provisional annotation changes');
+  await page.locator('#annotationSide').selectOption('over');await stroke(1,2,4);const bus=await read();assert.deepEqual(range(bus,1,'over').map(r=>[r.start,r.end]),[[2,5]]);assert.deepEqual(clean(bus),before);
+  await page.waitForFunction(()=>document.querySelector('#wv0 [data-handshake="over"]'));
+  assert((await page.evaluate(()=>getExportSvg().str)).includes('data-handshake="over"'));assert(await page.evaluate(()=>buildEditorSvg().querySelectorAll('[data-handshake]').length)>0);
+  const move=await box(0,3);await page.mouse.move(move.x+move.width/2,move.y+20);await page.mouse.wheel(0,-120);assert.deepEqual(await read(),bus,'annotation tool wheel cannot change signal values');
+  await page.evaluate(()=>{insertLaneCycle(allLanes()[1],2);update(true)});assert.deepEqual(range(await read(),1,'over').map(r=>[r.start,r.end]),[[3,6]]);await page.evaluate(()=>doUndo());assert.deepEqual(await read(),bus);
+  const imported={signal:[{name:'clk',wave:'p.......',period:2,phase:.5,over:'03.4.0..',under:'004..0..'}],config:{hscale:2,skin:'narrow'}};
+  await page.evaluate(d=>applyDocJSON(d),imported);assert.deepEqual(await read(),imported,'native annotation strings round-trip exactly');
+  await page.evaluate(()=>renderPreview());assert(await page.locator('#wv0 [data-handshake]').count()>0);
+  if(process.env.ANNOTATION_SCREENSHOT)await page.screenshot({path:process.env.ANNOTATION_SCREENSHOT,fullPage:true});
+  const touch=await browser.newPage({locale:'zh-CN',hasTouch:true,isMobile:true,viewport:{width:430,height:900}});
+  await touch.goto('http://127.0.0.1:'+server.address().port);await touch.waitForFunction(()=>appReady);
+  await touch.evaluate(d=>applyDocJSON(d),{signal:[{name:'touch',wave:'0.......'}]});
+  await touch.locator('#annotationBrushBtn').tap();
+  await touch.locator('.cell[data-t="2"]').first().tap();
+  assert.equal(E.annotationRanges(await touch.evaluate(()=>buildJSON().signal[0].over))[0].start,2);
+  await touch.locator('#annotationErase').check();await touch.locator('.cell[data-t="2"]').first().tap();
+  assert.equal(await touch.evaluate(()=>buildJSON().signal[0].over),undefined);await touch.close();
+  assert.deepEqual(errors,[]);
+  console.log('PASS: continuous annotation strokes, colors/sides, Alt and touch erase, no-op erase, undo/redo/Escape, non-destructive signal editing, native imports, both exports and timeline insertion');
+ }finally{await browser.close();await new Promise(r=>server.close(r))}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1});

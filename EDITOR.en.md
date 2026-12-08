@@ -73,3 +73,9 @@ A **globe button** sits to the left of "Settings" in the top bar: the UI **follo
 Use a lane's properties menu to set its **high-level duty cycle (%)**, including fractional percentages. Empty means 50%; 0% and 100% are constant levels. Both positive and negative clock symbols interpret this as the HIGH fraction. JSON stores the GUI extension `duty: 0.333`; stock WaveDrom ignores this extension.
 
 Use **＋PWL** to add an analog lane, or apply a path in lane properties. Click a curve to edit it. The official representation is `wave: ["pw", {"d": "M 0,0 L 2,1 L 4,0"}]`: X is in cycles, Y normally ranges from 0 to 1. SVG paths, relative commands and curves are supported. PWL uses a path editor rather than binary cell brushes; converting to digital can be undone. Importable examples cover duty cycles and PWL waveforms. The grid, preview, image exports and companion render CLI all support them. LWF v1 does not represent analog PWL.
+
+### Handshake annotation brush
+
+Above the grid, enable **Annotation brush**, choose **Above / Below** and one of the eight native colors. Click for one lane cell or drag a continuous interval; Alt+brush erases only the selected side. The **Erase annotations** checkbox provides the same operation on touch devices. Erasing part of a segment preserves its remaining ends and the opposite side. Wave values, labels and nodes stay unchanged.
+
+Each stroke is one undo/redo step; Escape cancels a stroke or exits the idle tool. Normal wheel scrolling does not edit wave values in this tool; Ctrl+wheel still zooms. Inserting/deleting cells moves annotations with them. The native `over`/`under` strings use `1`–`8` for colors, `.` to hold and `0` to stop. Above annotations have a transfer serif; below annotations are bars. Both GUI image exports and CLI rendering modes support them. The imported examples include handshake annotations. Manual annotations do not perform protocol validation.

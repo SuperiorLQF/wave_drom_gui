@@ -1365,6 +1365,11 @@ html[data-mobile] {
   * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
+.annotation-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--panel);flex-shrink:0;font-size:12px}
+.annotation-toolbar select{max-width:100px;border:1px solid var(--line);border-radius:5px;padding:4px;background:var(--panel);color:var(--text);font:inherit}
+.annotation-toolbar label{display:flex;align-items:center;gap:4px;white-space:nowrap}.annotation-hint{color:var(--muted);font-size:11px}
+#annotationBrushBtn[aria-pressed="true"]{background:var(--acc);color:white}#annotationSwatch{width:16px;height:4px;background:#0074cd;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
+.annotation-mode .cell{cursor:crosshair;touch-action:none}.annotation-brushing{user-select:none}
 </style>
 </head>
 <body>
@@ -1472,6 +1477,16 @@ html[data-mobile] {
       <span class="hint" title="Alt＋滚轮仅改一格；Alt＋拖动边界后移该信号后续波形" data-i18n-title="Alt＋滚轮仅改一格；Alt＋拖动边界后移该信号后续波形">Alt</span>
       <button class="btn ghost editor-zoom" id="gridZoomReset" title="Ctrl＋滚轮缩放时间轴 · 点击恢复 100%" data-i18n-title="Ctrl＋滚轮缩放时间轴 · 点击恢复 100%" aria-label="重置编辑网格缩放" data-i18n-aria="重置编辑网格缩放">100%</button>
       <span class="hint" id="hintBox" tabindex="0" aria-label="操作说明" data-i18n-aria="操作说明"><span data-i18n="说明">说明</span><span class="hint-pop" role="tooltip" data-i18n="左键点选状态，数据格弹窗可设标签、填充色、放置节点 · 选中格滚轮切换状态 · 先选笔刷，点击落状态，向右拖动 = 延续 · 右键清除 · Ctrl+Z 撤销 / Ctrl+Y 重做">左键点选状态，数据格弹窗可设标签、填充色、放置节点 · 选中格滚轮切换状态 · 先选笔刷，点击落状态，向右拖动 = 延续 · 右键清除 · Ctrl+Z 撤销 / Ctrl+Y 重做</span></span>
+    </div>
+    <div class="annotation-toolbar" role="group" aria-label="握手标注" data-i18n-aria="握手标注">
+      <button class="btn" id="annotationBrushBtn" type="button" aria-pressed="false" data-i18n="握手标注笔刷">握手标注笔刷</button>
+      <select id="annotationSide" aria-label="标注位置" data-i18n-aria="标注位置"><option value="over" data-i18n="上方">上方</option><option value="under" data-i18n="下方">下方</option></select>
+      <select id="annotationColor" aria-label="标注颜色" data-i18n-aria="标注颜色">
+        <option value="1" data-i18n="黑色">黑色</option><option value="2" data-i18n="红色">红色</option><option value="3" data-i18n="绿色">绿色</option><option value="4" selected data-i18n="蓝色">蓝色</option><option value="5" data-i18n="品红">品红</option><option value="6" data-i18n="金色">金色</option><option value="7" data-i18n="深绿">深绿</option><option value="8" data-i18n="紫色">紫色</option>
+      </select>
+      <span id="annotationSwatch" aria-hidden="true"></span>
+      <label><input id="annotationErase" type="checkbox"><span data-i18n="清除标注">清除标注</span></label>
+      <span class="annotation-hint" data-i18n="拖刷添加 · Alt＋拖刷清除当前侧 · Esc 取消">拖刷添加 · Alt＋拖刷清除当前侧 · Esc 取消</span>
     </div>
     <div class="grid-scroll" id="gridScroll"><div class="grid-inner" id="gridInner"></div></div>
     <div class="palette" id="palette" role="toolbar" aria-label="波形状态笔刷" data-i18n-aria="波形状态笔刷"></div>
@@ -1780,6 +1795,43 @@ try { module.exports = WaveSkin; } catch(err) {}
     }
     return out;
   }
+  const annotationColors = {1:'#000000',2:'#e90000',3:'#3edd00',4:'#0074cd',5:'#ff15db',6:'#af9800',7:'#00864f',8:'#a076ff'};
+  function annotationRanges(text){
+    if(typeof text!=='string')return [];
+    const ranges=[];let start=null,color=null;
+    for(let i=0;i<text.length;i++){
+      const ch=text[i];if(ch==='.')continue;
+      if(start!==null)ranges.push({start,end:i,color,closed:true});
+      start=ch==='0'?null:i;color=annotationColors[ch]||annotationColors[1];
+    }
+    if(start!==null)ranges.push({start,end:text.length,color,closed:false});
+    return ranges;
+  }
+  function annotationPaths(text,side,unit,shift,y){
+    return annotationRanges(text).map(r=>{
+      const a=r.start*unit-shift,b=r.end*unit-shift;
+      const gap=Math.min(12,(b-a)*.3),serif=Math.min(7,(b-a)*.25);
+      return {color:r.color,line:`M${a+gap} ${y}H${b}`,
+        serif:side==='over'&&r.closed?`M${b-serif} ${y}L${b} ${y+serif}V${y}Z`:null};
+    });
+  }
+  function paintAnnotations(original,indices,color){
+    const text=original==null?'':original;
+    if(typeof text!=='string'||/[^0-8.]/.test(text))throw Error('Edit annotations using 0, ., or colors 1–8');
+    if(!/^[0-8]$/.test(String(color)))throw Error('Invalid annotation color');
+    const selected=[...new Set(indices)].filter(t=>Number.isInteger(t)&&t>=0).sort((a,b)=>a-b);
+    if(!selected.length)return original;
+    const n=Math.max(text.length,selected[selected.length-1]+2),chars=text.padEnd(n,'.').split('');
+    const values=[];let value='0';for(let t=0;t<n;t++){if(text[t]&&text[t]!=='.')value=text[t];values.push(value);}
+    if(selected.every(t=>values[t]===String(color)))return original;
+    for(let i=0;i<selected.length;){
+      const a=selected[i];let b=a+1;i++;while(i<selected.length&&selected[i]===b){b++;i++;}
+      chars[a]=String(color);for(let t=a+1;t<b;t++)chars[t]='.';
+      // Restore the original state after the painted interval, never erase its tail.
+      if(!text[b]||text[b]==='.')chars[b]=values[b];
+    }
+    const result=chars.join('');return annotationRanges(result).length?result:undefined;
+  }
   function prepare(source){
     const copy=JSON.parse(JSON.stringify(source));
     function walk(items){for(const e of items||[]){if(Array.isArray(e))walk(e.slice(1));else if(e&&typeof e==='object'){
@@ -1803,6 +1855,26 @@ try { module.exports = WaveSkin; } catch(err) {}
     const hb=source.config?.hbounds;const start=Array.isArray(hb)?Number(hb[0])||0:0;
     lanes.forEach((lane,i)=>{
       const isPwl=Array.isArray(lane.wave);
+      if(typeof lane.over==='string'||typeof lane.under==='string'){
+        const row=[...groups].find(([id])=>new RegExp('^wavelane_'+i+'_\\d+$').test(id))?.[1];
+        if(row){
+          // Replace native over/under geometry, which omits hscale and crop offsets.
+          const children=row.slice(2).filter(n=>!(Array.isArray(n)&&n[0]==='g'&&n[1]?.style==='stroke-width:3'));
+          const unit=2*xs*(Number(lane.period)||1)*hs,shift=2*xs*((Number(lane.phase)||0)+start);
+          const marks=[...groups].find(([id])=>/^gmarks_\d+$/.test(id))?.[1];
+          let limit=0;
+          const markWidth=n=>{if(!Array.isArray(n))return;if(n[0]==='line')limit=Math.max(limit,Number(n[1]?.x1)||0);for(const c of n)if(Array.isArray(c))markWidth(c);};markWidth(marks);
+          const clip='handshake-clip-'+i;
+          if(limit>0)children.push(['defs',{},['clipPath',{id:clip},['rect',{x:0,y:-4,width:limit,height:30}]]]);
+
+          for(const side of ['over','under'])for(const shape of annotationPaths(lane[side],side,unit,shift,side==='over'?0:20)){
+            const attrs={'data-handshake':side,fill:'none',stroke:shape.color,'stroke-width':3,...(limit>0?{'clip-path':'url(#'+clip+')'}:{})};
+            children.push(['path',{...attrs,d:shape.line}]);
+            if(shape.serif)children.push(['path',{'data-handshake':side,fill:shape.color,stroke:'none',d:shape.serif,...(limit>0?{'clip-path':'url(#'+clip+')'}:{})}]);
+          }
+          row.splice(2,row.length-2,...children);
+        }
+      }
       if(!isPwl&&(lane.duty==null||duty(lane.duty)===.5||typeof lane.wave!=='string'))return;
       const group=[...groups].find(([id])=>new RegExp('^wavelane_draw_'+i+'_\\d+$').test(id))?.[1];if(!group)return;
       const a=group[1],offset=Number(/translate\(([-+.\deE]+)/.exec(a.transform||'')?.[1])||0;
@@ -1831,7 +1903,7 @@ try { module.exports = WaveSkin; } catch(err) {}
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {duty,pwl,clockPath,clocks,prepare,applyNativeDuty};
+  return {duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations};
 });
 /* END WAVE EXTENSIONS */
 </script>
@@ -1840,6 +1912,11 @@ try { module.exports = WaveSkin; } catch(err) {}
 /* WaveDrom 可视化编辑器 —— 单文件应用逻辑 */
 /* ---------- 界面语言（顶栏地球按钮）：中文为基准，英文走词典；默认跟随系统 ---------- */
 const I18N_EN = {
+  '握手标注':'Handshake annotations', '握手标注笔刷':'Annotation brush', '标注位置':'Annotation position', '标注颜色':'Annotation color',
+  '上方':'Above', '下方':'Below', '清除标注':'Erase annotations', '拖刷添加 · Alt＋拖刷清除当前侧 · Esc 取消':'Brush to annotate · Alt+brush erases this side · Esc cancels',
+  '黑色':'Black', '红色':'Red', '绿色':'Green', '蓝色':'Blue', '品红':'Magenta', '金色':'Gold', '深绿':'Dark green', '紫色':'Purple',
+  '该通道的标注格式不支持笔刷，请检查 over/under 字段':'Unsupported annotation format; check over/under fields',
+
   '任意占空比时钟': 'Arbitrary clock duty cycles', 'PWL 模拟波形': 'PWL analog waveforms',
   '高电平占空比（%）': 'High-level duty cycle (%)',
   '请输入 0 到 100 的百分比': 'Enter a percentage from 0 to 100',
@@ -2990,6 +3067,12 @@ const EXAMPLES = [
       { name: 'D', wave: '0..1..0', phase: 0.5 },
     ],
     edge: ['b-|a t1', 'a-|c t2', 'b-|-c t3', 'c-|->e t4', 'e-|>f more text', 'e|->d t6', 'c-g', 'f-h', 'g<->h 3 ms', 'i+j 5 ms'] } },
+  { name:'握手标注',json:{signal:[
+    {name:'clk',wave:'p.........'},
+    {name:'valid',wave:'0.1...0...',over:'00004.0...',under:'002.0.....'},
+    {name:'ready',wave:'0...1...0.'},
+    {name:'data',wave:'x.=..=x...',data:['A','B'],over:'00004.0...'},
+  ],head:{text:'Handshake annotations (over / under)',tick:0}}},
   { name: '任意占空比时钟', json: { signal: [
     { name:'clk_25', wave:'p.......', duty:.25 },
     { name:'clk_33_3', wave:'P.......', duty:.333 },
@@ -3507,6 +3590,13 @@ const HI = 13, LO = 35, MID = 24;
    4× 档每边就得让出 16px：实测一格一值的标签最多能放的字符数会从 21 掉到 18。
    定死之后 joined 与 split 放得下的一样多。窄块再由 joinShape 的上限收一刀。 */
 const JOIN_S = 4;
+function appendLaneAnnotations(svg,lane,unit,shift){
+  const NS='http://www.w3.org/2000/svg';
+  for(const side of ['over','under'])for(const shape of WDWaveExtensions.annotationPaths(lane.extras?.[side],side,unit,shift,side==='over'?7:41)){
+    const line=document.createElementNS(NS,'path');line.setAttribute('d',shape.line);line.setAttribute('stroke',shape.color);line.setAttribute('stroke-width','3');line.setAttribute('fill','none');line.setAttribute('class','handshake-annotation');line.dataset.handshake=side;svg.appendChild(line);
+    if(shape.serif){const end=document.createElementNS(NS,'path');end.setAttribute('d',shape.serif);end.setAttribute('fill',shape.color);end.setAttribute('class','handshake-annotation');end.dataset.handshake=side;svg.appendChild(end);}
+  }
+}
 function laneSVG(lane, colCount, color, cropX, noVeil) {
   const W = gridCellW() * (lane.period || 1), H = 48, len = laneLen(lane);
   const crop = +cropX || 0, vw = colCount * gridCellW();
@@ -3525,7 +3615,7 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
     path.setAttribute('transform', `translate(${-ph*W},${LO}) scale(${W},${HI-LO})`);
     path.setAttribute('fill', 'none'); path.setAttribute('stroke', color);
     path.setAttribute('stroke-width', '1.6'); path.setAttribute('vector-effect', 'non-scaling-stroke');
-    path.setAttribute('class', 'pwl-trace'); svg.appendChild(path); return svg;
+    path.setAttribute('class', 'pwl-trace'); svg.appendChild(path); appendLaneAnnotations(svg,lane,W,ph*W); return svg;
   }
   let d = '';
   const M = (x, y) => { d += `M${x} ${y}`; }, L = (x, y) => { d += `L${x} ${y}`; };
@@ -3841,6 +3931,7 @@ function laneSVG(lane, colCount, color, cropX, noVeil) {
     svg.appendChild(p);
   }
   if (gapOverlays) gapOverlays.forEach(o => svg.appendChild(o));
+  appendLaneAnnotations(svg,lane,W,ph*W);
   /* 只参与 `+` 连线的节点不画标记：那一端改画短杠（见 renderMiniEdges），
      两者互斥以免「短杠被节点标记盖住」。每行算一次，边数少、成本可忽略。 */
   const skipNodeLetters = plusOnlyLetters();
@@ -5466,7 +5557,7 @@ function renderPreview(prebuilt) {
       json.edge = json.edge.filter(x => typeof x === 'string');
       if (!json.edge.length) delete json.edge;
     }
-    const extended = (() => { let found = false; walkTree(state.tree, n => { if (n.pwl || (n.duty != null && n.duty !== .5)) found = true; }); return found; })();
+    const extended = (() => { let found = false; walkTree(state.tree, n => { if (n.pwl || (n.duty != null && n.duty !== .5) || typeof n.extras?.over === 'string' || typeof n.extras?.under === 'string') found = true; }); return found; })();
     if (extended) {
       const rendered = window.WaveDrom.renderAny(0, WDWaveExtensions.prepare(json), window.WaveSkin);
       const tree = WDWaveExtensions.applyNativeDuty(rendered, json, window.WaveSkin[state.skin] || window.WaveSkin.default);
@@ -5569,6 +5660,7 @@ function setBrush(id, anchor) {
     }
   }
   state.tool = brushIdTool(id);
+  syncAnnotationTool();
   const pulseBtn = $('#glitchBrushBtn');
   if (pulseBtn) { pulseBtn.classList.toggle('on', id === 'glitch'); pulseBtn.setAttribute('aria-pressed', String(id === 'glitch')); }
   document.querySelectorAll('[data-brush]').forEach(b => b.classList.toggle('active', b.dataset.brush === id));
@@ -5890,6 +5982,88 @@ function toggleSameLevelGlitch(lane, t, mode = null) {
   }
   return true;
 }
+/* Native over/under annotations are edited separately from waveform slots. */
+let annotationGesture = null;
+function syncAnnotationTool(){
+  const active=state.tool.type==='annotation';
+  $('#annotationBrushBtn')?.setAttribute('aria-pressed',String(active));
+  $('#gridInner')?.classList.toggle('annotation-mode',active);
+}
+function activateAnnotationBrush(){
+  if(autoChain)exitAutoChain();
+  setBrush('select');state.tool={type:'annotation'};syncAnnotationTool();
+  document.querySelectorAll('[data-brush]').forEach(b=>b.classList.remove('active'));
+}
+function bindAnnotationBrush(inner){
+  const button=$('#annotationBrushBtn');
+  button.addEventListener('click',()=>state.tool.type==='annotation'?setBrush('select'):activateAnnotationBrush());
+  for(const id of ['annotationSide','annotationColor','annotationErase'])$('#'+id).addEventListener('change',()=>{
+    $('#annotationSwatch').style.background=WDWaveExtensions.annotationColors[$('#annotationColor').value];activateAnnotationBrush();
+  });
+  let suppressClick=false;
+  const redraw=()=>{renderGrid();renderCode();renderPreview();};
+  const visit=cell=>{
+    const gesture=annotationGesture;if(!gesture||!cell)return;
+    const lane=getLaneById(+cell.dataset.lane),t=+cell.dataset.t;
+    if(!lane||lane.pwl||t<0||t>=laneLen(lane)||!laneCharPositions(lane)[t])return;
+    if(!gesture.rows.has(lane)){
+      const original=lane.extras[gesture.side];
+      if(original!=null&&(typeof original!=='string'||/[^0-8.]/.test(original))){toast(i18n('该通道的标注格式不支持笔刷，请检查 over/under 字段'),true);return;}
+      gesture.rows.set(lane,{original,own:Object.hasOwn(lane.extras,gesture.side),selected:new Set()});
+    }
+    const row=gesture.rows.get(lane),last=gesture.last;
+    const from=last?.lane===lane?last.t:t;
+    for(let k=Math.min(from,t);k<=Math.max(from,t);k++)if(k<laneLen(lane)&&laneCharPositions(lane)[k])row.selected.add(k);
+    const result=WDWaveExtensions.paintAnnotations(row.original,[...row.selected],gesture.color);
+    if(result===undefined)delete lane.extras[gesture.side];else lane.extras[gesture.side]=result;
+    gesture.last={lane,t};redraw();
+  };
+  const finish=cancel=>{
+    const gesture=annotationGesture;if(!gesture)return;annotationGesture=null;
+    try{if(inner.hasPointerCapture(gesture.pointer))inner.releasePointerCapture(gesture.pointer);}catch(e){}
+    document.body.classList.remove('annotation-brushing');suppressClick=true;
+    let changed=false;
+    for(const [lane,row]of gesture.rows){
+      if(cancel){if(row.own)lane.extras[gesture.side]=row.original;else delete lane.extras[gesture.side];}
+      else if(lane.extras[gesture.side]!==row.original)changed=true;
+    }
+    if(!cancel&&changed){lastCommitTag=null;commitTag='annotation';update();}
+    else{redraw();persist();}
+  };
+  inner.addEventListener('pointerdown',ev=>{
+    if(state.tool.type!=='annotation'||ev.button!==0||ev.ctrlKey||ev.metaKey)return;
+    const cell=ev.target.closest('.cell');if(!cell)return;
+    ev.preventDefault();ev.stopImmediatePropagation();
+    if(annotationGesture){finish(true);return;}
+    if(rafPending)update();clearTimeout(saveTimer);clearTimeout(previewTimer);closePop();painting=false;extendMode=false;
+    annotationGesture={pointer:ev.pointerId,side:$('#annotationSide').value,color:ev.altKey||$('#annotationErase').checked?'0':$('#annotationColor').value,rows:new Map(),last:null};
+    try{inner.setPointerCapture(ev.pointerId);}catch(e){}
+    document.body.classList.add('annotation-brushing');visit(cell);
+  },true);
+  window.addEventListener('pointermove',ev=>{
+    if(!annotationGesture||ev.pointerId!==annotationGesture.pointer)return;
+    ev.preventDefault();ev.stopImmediatePropagation();
+    visit(document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.cell'));
+  },true);
+  window.addEventListener('pointerup',ev=>{if(annotationGesture?.pointer===ev.pointerId){ev.preventDefault();ev.stopImmediatePropagation();finish(false);}},true);
+  window.addEventListener('pointercancel',ev=>{if(annotationGesture?.pointer===ev.pointerId)finish(true);},true);
+  inner.addEventListener('lostpointercapture',ev=>{if(annotationGesture?.pointer===ev.pointerId)finish(true);});
+  window.addEventListener('blur',()=>finish(true));
+  window.addEventListener('keydown',ev=>{
+    if(annotationGesture&&(ev.ctrlKey||ev.metaKey)&&/^[zy]$/i.test(ev.key)){ev.preventDefault();ev.stopImmediatePropagation();finish(true);return;}
+    if(ev.key!=='Escape')return;
+    if(annotationGesture){ev.preventDefault();ev.stopImmediatePropagation();finish(true);}
+    else if(state.tool.type==='annotation'&&!ev.target.closest('input,textarea,select,[contenteditable]')){ev.preventDefault();ev.stopImmediatePropagation();setBrush('select');}
+  },true);
+  inner.addEventListener('click',ev=>{if(suppressClick){ev.preventDefault();ev.stopImmediatePropagation();suppressClick=false;}},true);
+  inner.addEventListener('contextmenu',ev=>{if(state.tool.type==='annotation'){ev.preventDefault();ev.stopImmediatePropagation();}},true);
+  inner.addEventListener('wheel',ev=>{
+    if(annotationGesture){ev.preventDefault();ev.stopImmediatePropagation();}
+    else if(state.tool.type==='annotation'&&!ev.ctrlKey)ev.stopImmediatePropagation();
+  },{capture:true,passive:false});
+  syncAnnotationTool();
+}
+
 function bindGlitchBrush(inner) {
   let suppressClick = false;
   const render = () => { lanePosCache = new WeakMap(); renderGrid(); renderCode(); renderPreview(); };
@@ -6185,10 +6359,20 @@ function cycleInsertGlyph(lane, k) {
   return '.';
 }
 /* 某通道第 k 拍前插入一拍，返回是否改动 */
+function shiftLaneAnnotations(lane,k,remove){
+  for(const side of ['over','under']){
+    const text=lane.extras[side];if(typeof text!=='string'||/[^0-8.]/.test(text)||k>=text.length)continue;
+    const chars=text.split('');
+    if(remove){const before=chars[k];chars.splice(k,1);if(before!=='.'&&chars[k]==='.')chars[k]=before;}
+    else chars.splice(k,0,k===0?'0':'.');
+    const next=chars.join('');if(WDWaveExtensions.annotationRanges(next).length)lane.extras[side]=next;else delete lane.extras[side];
+  }
+}
 function insertLaneCycle(lane, k) {
   if (!(k >= 0) || laneLen(lane) === 0) return false; // 空通道：没有内容需要让位，别凭空长出一格延续
   if (k > laneLen(lane)) return false;                // 内容没到这一拍：同理不延长
   while (lane.slots.length < k) lane.slots.push(null); // 补到 k 位即可：用 <= 会在末尾插入时多留一个空槽
+  shiftLaneAnnotations(lane,k,false);
   lane.slots.splice(k, 0, { glyph: cycleInsertGlyph(lane, k) });
   if (lane.len) lane.len += 1;
   const byT = {};
@@ -6200,6 +6384,7 @@ function insertLaneCycle(lane, k) {
 function removeLaneCycle(lane, k) {
   if (!(k >= 0) || k >= laneLen(lane)) return -1;
   const nEdges = removeNodeMark(lane, k);
+  shiftLaneAnnotations(lane,k,true);
   lane.slots.splice(k, 1);
   if (lane.len) lane.len = Math.max(0, lane.len - 1);
   const byT = {};
@@ -7076,6 +7261,7 @@ function bindBoundaryDrag(inner) {
 /* 网格事件委托 */
 function bindGrid() {
   const inner = $('#gridInner');
+  bindAnnotationBrush(inner);
   bindGlitchBrush(inner);
   bindBoundaryDrag(inner);
   $('#gridZoomReset').addEventListener('click', () => setGridZoom(1));

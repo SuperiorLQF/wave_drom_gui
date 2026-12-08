@@ -76,6 +76,43 @@
     }
     return out;
   }
+  const annotationColors = {1:'#000000',2:'#e90000',3:'#3edd00',4:'#0074cd',5:'#ff15db',6:'#af9800',7:'#00864f',8:'#a076ff'};
+  function annotationRanges(text){
+    if(typeof text!=='string')return [];
+    const ranges=[];let start=null,color=null;
+    for(let i=0;i<text.length;i++){
+      const ch=text[i];if(ch==='.')continue;
+      if(start!==null)ranges.push({start,end:i,color,closed:true});
+      start=ch==='0'?null:i;color=annotationColors[ch]||annotationColors[1];
+    }
+    if(start!==null)ranges.push({start,end:text.length,color,closed:false});
+    return ranges;
+  }
+  function annotationPaths(text,side,unit,shift,y){
+    return annotationRanges(text).map(r=>{
+      const a=r.start*unit-shift,b=r.end*unit-shift;
+      const gap=Math.min(12,(b-a)*.3),serif=Math.min(7,(b-a)*.25);
+      return {color:r.color,line:`M${a+gap} ${y}H${b}`,
+        serif:side==='over'&&r.closed?`M${b-serif} ${y}L${b} ${y+serif}V${y}Z`:null};
+    });
+  }
+  function paintAnnotations(original,indices,color){
+    const text=original==null?'':original;
+    if(typeof text!=='string'||/[^0-8.]/.test(text))throw Error('Edit annotations using 0, ., or colors 1–8');
+    if(!/^[0-8]$/.test(String(color)))throw Error('Invalid annotation color');
+    const selected=[...new Set(indices)].filter(t=>Number.isInteger(t)&&t>=0).sort((a,b)=>a-b);
+    if(!selected.length)return original;
+    const n=Math.max(text.length,selected[selected.length-1]+2),chars=text.padEnd(n,'.').split('');
+    const values=[];let value='0';for(let t=0;t<n;t++){if(text[t]&&text[t]!=='.')value=text[t];values.push(value);}
+    if(selected.every(t=>values[t]===String(color)))return original;
+    for(let i=0;i<selected.length;){
+      const a=selected[i];let b=a+1;i++;while(i<selected.length&&selected[i]===b){b++;i++;}
+      chars[a]=String(color);for(let t=a+1;t<b;t++)chars[t]='.';
+      // Restore the original state after the painted interval, never erase its tail.
+      if(!text[b]||text[b]==='.')chars[b]=values[b];
+    }
+    const result=chars.join('');return annotationRanges(result).length?result:undefined;
+  }
   function prepare(source){
     const copy=JSON.parse(JSON.stringify(source));
     function walk(items){for(const e of items||[]){if(Array.isArray(e))walk(e.slice(1));else if(e&&typeof e==='object'){
@@ -99,6 +136,26 @@
     const hb=source.config?.hbounds;const start=Array.isArray(hb)?Number(hb[0])||0:0;
     lanes.forEach((lane,i)=>{
       const isPwl=Array.isArray(lane.wave);
+      if(typeof lane.over==='string'||typeof lane.under==='string'){
+        const row=[...groups].find(([id])=>new RegExp('^wavelane_'+i+'_\\d+$').test(id))?.[1];
+        if(row){
+          // Replace native over/under geometry, which omits hscale and crop offsets.
+          const children=row.slice(2).filter(n=>!(Array.isArray(n)&&n[0]==='g'&&n[1]?.style==='stroke-width:3'));
+          const unit=2*xs*(Number(lane.period)||1)*hs,shift=2*xs*((Number(lane.phase)||0)+start);
+          const marks=[...groups].find(([id])=>/^gmarks_\d+$/.test(id))?.[1];
+          let limit=0;
+          const markWidth=n=>{if(!Array.isArray(n))return;if(n[0]==='line')limit=Math.max(limit,Number(n[1]?.x1)||0);for(const c of n)if(Array.isArray(c))markWidth(c);};markWidth(marks);
+          const clip='handshake-clip-'+i;
+          if(limit>0)children.push(['defs',{},['clipPath',{id:clip},['rect',{x:0,y:-4,width:limit,height:30}]]]);
+
+          for(const side of ['over','under'])for(const shape of annotationPaths(lane[side],side,unit,shift,side==='over'?0:20)){
+            const attrs={'data-handshake':side,fill:'none',stroke:shape.color,'stroke-width':3,...(limit>0?{'clip-path':'url(#'+clip+')'}:{})};
+            children.push(['path',{...attrs,d:shape.line}]);
+            if(shape.serif)children.push(['path',{'data-handshake':side,fill:shape.color,stroke:'none',d:shape.serif,...(limit>0?{'clip-path':'url(#'+clip+')'}:{})}]);
+          }
+          row.splice(2,row.length-2,...children);
+        }
+      }
       if(!isPwl&&(lane.duty==null||duty(lane.duty)===.5||typeof lane.wave!=='string'))return;
       const group=[...groups].find(([id])=>new RegExp('^wavelane_draw_'+i+'_\\d+$').test(id))?.[1];if(!group)return;
       const a=group[1],offset=Number(/translate\(([-+.\deE]+)/.exec(a.transform||'')?.[1])||0;
@@ -127,5 +184,5 @@
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {duty,pwl,clockPath,clocks,prepare,applyNativeDuty};
+  return {duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations};
 });

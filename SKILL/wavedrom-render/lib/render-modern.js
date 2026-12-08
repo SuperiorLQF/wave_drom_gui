@@ -142,6 +142,7 @@ function parseEntry(e) {
   if (!e || typeof e !== 'object') return { kind: 'spacer' };
   const lane = { kind: 'lane', name: e.name || '', slots: [], nodeByT: {}, period: null, phase: null, len: 0,
     color: lcNorm(e.color) };   // 通道自定义色：编辑器写进 WaveJSON 的 color 键，不合法的按没写处理
+  lane.over=e.over; lane.under=e.under;
   extensions.duty(e.duty); lane.duty = e.duty;
   if (Array.isArray(e.wave)) { extensions.pwl(e.wave); lane.pwl = e.wave; }
   const wave = typeof e.wave === 'string' ? e.wave : '';
@@ -374,10 +375,18 @@ function planLaneNodes(lane, gw, pos, scale, fs, inset, mode) {
  * Returns an SVG-body string. `color` is the trace color.
  * ========================================================================== */
 let xhatchSeq = 0; // x 交叉阴影 clipPath 的全局序号（见 laneSVG 内注释）
+function laneAnnotations(lane,unit,shift){
+  let out='';
+  for(const side of ['over','under'])for(const shape of extensions.annotationPaths(lane[side],side,unit,shift,side==='over'?7:41)){
+    out+=tag('path',{'data-handshake':side,class:'handshake-annotation',d:shape.line,stroke:shape.color,'stroke-width':3,fill:'none'});
+    if(shape.serif)out+=tag('path',{'data-handshake':side,class:'handshake-annotation',d:shape.serif,fill:shape.color,stroke:'none'});
+  }
+  return out;
+}
 function laneSVG(lane, gw, color, nodePos, nodeScale, nodeInset, nodeMode, skipNodeLetters, join) {
   const W = gw * (lane.period || 1), len = laneLen(lane);
   const positions = laneCharPositions(lane, gw);
-  if (lane.pwl) return tag('path', {d: extensions.pwl(lane.pwl).d, transform: `translate(${-(lane.phase || 0)*W},${LO}) scale(${W},${HI-LO})`, fill:'none', stroke:color, 'stroke-width':1.6, 'vector-effect':'non-scaling-stroke', class:'pwl-trace'});
+  if (lane.pwl) return tag('path', {d: extensions.pwl(lane.pwl).d, transform: `translate(${-(lane.phase || 0)*W},${LO}) scale(${W},${HI-LO})`, fill:'none', stroke:color, 'stroke-width':1.6, 'vector-effect':'non-scaling-stroke', class:'pwl-trace'})+laneAnnotations(lane,W,(lane.phase||0)*W);
   let out = '';       // path + decorations, in draw order
   let overlays = '';  // gap marks, drawn last
   let d = '';
@@ -614,6 +623,7 @@ function laneSVG(lane, gw, color, nodePos, nodeScale, nodeInset, nodeMode, skipN
       'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   }
   body += overlays;
+  body += laneAnnotations(lane,W,(lane.phase||0)*W);
   // node markers inside the lane
   Object.keys(lane.nodeByT).forEach(k => {
     /* 只参与 `+` 连线的节点不画标记：那一端改画短杠（与节点标记互斥，

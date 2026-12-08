@@ -11,6 +11,7 @@ function validate(doc){
   if(Array.isArray(lane)){if(typeof lane[0]!=='string')error(at,'group must start with a name');visit(lane.slice(1),at+'.children');return;}
   if(!lane||typeof lane!=='object'){error(at,'expected signal/group object');return;}
   if(!Object.keys(lane).length)return; // native spacer
+  for(const side of ['over','under'])if(lane[side]!=null&&(typeof lane[side]!=='string'||/[^0-8.]/.test(lane[side])))error(at+'.'+side,'expected annotation colors 1–8, 0 (off) and . (hold)');
   if(lane.duty!=null&&(typeof lane.duty!=='number'||!Number.isFinite(lane.duty)||lane.duty<0||lane.duty>1))error(at+'.duty','expected a number from 0 to 1 (GUI extension)');
   if(Array.isArray(lane.wave)){
    if(lane.wave.length!==2||lane.wave[0]!=='pw'||!lane.wave[1]||!(typeof lane.wave[1].d==='string'||Array.isArray(lane.wave[1].d)))error(at+'.wave',"expected ['pw', {d: SVG path}]");
