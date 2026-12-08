@@ -47,3 +47,24 @@ assert.equal(raw({signal:[{name:'clk',wave:'P...',duty:.25}]}),raw({signal:[{nam
 const pwClock=['pw',{d:'M0 0 V1 H.25 V0 H1 V1 H1.25 V0 H2'}];
 for(const f of [renderModern,renderTraditional])assert(f({signal:[{name:'pwl_25_percent_clock',wave:pwClock}]}).svg.includes('H 0.25'));
 console.log('PASS: stock engine ignores duty and renders unchanged 50% clock; official PWL can draw a portable 25% clock');
+
+// Regression: the narrow skin uses 10px half-bricks, not the default 20px.
+// Occupancy changes must never move period=4 cycle boundaries or lose cycles.
+for(const skin of ['default','narrow'])for(const hscale of [1,2]){
+ const step=(skin==='narrow'?20:40)*hscale,cycle=4*step;
+ const base={signal:[{name:'clk',wave:'p...',period:4}],head:{tick:0},config:{skin,hscale}};
+ const stock=renderTraditional(base);
+ for(const duty of [.125,.25,.5,.75]){
+  const svg=renderTraditional({...base,signal:[{...base.signal[0],duty}]}).svg;
+  assert.equal(Number(/\bwidth="([\d.]+)"/.exec(svg)[1]),stock.width,'changing duty must preserve viewport width');
+  if(duty===.5){
+   const starts=[...svg.matchAll(/<use\b([^>]*xlink:href="#pclk"[^>]*)\/>/g)].map(m=>Number(/translate\(([-\d.]+)/.exec(m[1])?.[1]||0));
+   assert.deepEqual(starts,[0,cycle,2*cycle,3*cycle]);
+  }else{
+   const paths=[...svg.matchAll(/<path\b[^>]*data-clock-duty="[^\"]+"[^>]*\bd="([^"]+)"/g)].map(m=>m[1]);
+   assert.equal(paths.length,4,'each source character must retain its clock cycle');
+   paths.forEach((d,i)=>assert.equal(d,E.clockPath(i*cycle,cycle,'p',duty,0,20,false),`${skin}, hscale=${hscale}: retain cycle width; adjust high time only`));
+  }
+ }
+}
+console.log('PASS: period=4 stays constant across 12.5/25/50/75% duty in both skins, including zoomed native exports');

@@ -83,12 +83,17 @@
       if(Array.isArray(e.wave))e.wave='x'+'.'.repeat(Math.max(0,Math.ceil(pwl(e.wave).end)-1));
     }}}walk(copy.signal);return copy;
   }
-  function applyNativeDuty(tree,source){
+  function applyNativeDuty(tree,source,skin){
     const lanes=[];function flatten(items){for(const e of items||[]){if(Array.isArray(e))flatten(e.slice(1));else lanes.push(e||{});}}flatten(source.signal);
-    const groups=new Map();let xs=20;
+    // Native rendering removes the skin's socket metadata from its SVG tree.
+    // Read the same socket the engine uses BEFORE layout: narrow has width=10,
+    // default width=20. Assuming 20 doubles the narrow-skin clock period.
+    const socket=skin?.[3]?.[1]?.[2]?.[1];
+    const xs=Number(socket?.width);
+    if(!Number.isFinite(xs)||xs<=0)throw Error('Missing native skin geometry for duty/PWL rendering');
+    const groups=new Map();
     function visit(node){if(!Array.isArray(node))return;const a=node[1];if(a&&typeof a==='object'&&!Array.isArray(a)){
       if(a.id)groups.set(a.id,node);
-      if(a.id==='socket'&&Number(a.width)>0)xs=Number(a.width);
     }for(const c of node.slice(a&&typeof a==='object'&&!Array.isArray(a)?2:1))visit(c);}visit(tree);
     const hs=Math.max(1,Math.round(Number(source.config?.hscale)||1));
     const hb=source.config?.hbounds;const start=Array.isArray(hb)?Number(hb[0])||0:0;

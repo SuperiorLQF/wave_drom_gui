@@ -68,7 +68,7 @@ function renderTraditional(source, opts = {}) {
     src.config = Object.assign({}, src.config, { skin: skinName });
   }
 
-  const tree = extensions.applyNativeDuty(WaveDrom.renderAny(0, extensions.prepare(src), skins), src);
+  const tree = extensions.applyNativeDuty(WaveDrom.renderAny(0, extensions.prepare(src), skins), src, skins[skinName]);
   let svg = WaveDrom.stringify(tree);
 
   // Pull width/height off the root <svg> for downstream PNG sizing.
