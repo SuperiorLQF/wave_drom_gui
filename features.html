@@ -19,7 +19,7 @@
 <h1>从画出第一条波形，<br>到精确调整每一拍。</h1>
 <p class="intro">按任务查找操作步骤，配合 8 组真实浏览器录制的 GIF。先看结果，再照着操作；每组演示都显示鼠标位置、修饰键和当前步骤。</p>
 <a class="button" href="./">打开编辑器</a><p class="muted">动图默认不自动播放。点击“播放 GIF”观看，点击“停止播放”回到封面；也可单独打开原尺寸动图。</p>
-<nav class="toc" aria-label="本页目录"><a href="#start">快速上手</a><a href="#shortcuts">快捷操作</a><a href="#zoom">缩放</a><a href="#drag">边界拖动</a><a href="#wheel">单格微调</a><a href="#pulse">毛刺笔刷</a><a href="#erase">清除与删拍</a><a href="#edges">连线样式</a><a href="#save">保存与导出</a><a href="#faq">常见问题</a><a href="#notes">注意事项</a></nav>
+<nav class="toc" aria-label="本页目录"><a href="#start">快速上手</a><a href="#shortcuts">快捷操作</a><a href="#zoom">缩放</a><a href="#drag">边界拖动</a><a href="#wheel">单格微调</a><a href="#pulse">毛刺笔刷</a><a href="#erase">清除与删拍</a><a href="#edges">连线样式</a><a href="#analog">占空比与 PWL</a><a href="#save">保存与导出</a><a href="#faq">常见问题</a><a href="#notes">注意事项</a></nav>
 <section id="start"><div class="number">START HERE</div><h2>三步开始编辑</h2>
 <ol class="steps"><li><strong>打开一个图表。</strong>通过“导入 → 粘贴 WaveJSON”粘贴已有时序，或选择“导入示例”。首次尝试可复制下方的练习数据。</li><li><strong>选工具，再操作。</strong>用 0／1 等笔刷落状态，向右拖动延续；调整边界前改选“选择”并关闭自动连续模式。毛刺笔刷只用于同电平尖刺切换。</li><li><strong>保存可编辑原稿。</strong>完成后下载 JSON；需要图片时再导出 SVG 或 PNG。重要编辑可随时 Ctrl＋Z 撤销。</li></ol>
 <details><summary>展开练习用 WaveJSON</summary><pre><code id="practice-json">{
@@ -82,6 +82,10 @@
 <ul><li>拖涂根据第一个有效格决定本次“去除”还是“添加”；一次拖涂中每格只切换一次。</li><li>段首、正常上升沿和下降沿不作去毛刺处理，<code>010/101</code> 的真实单拍脉冲也不被当作毛刺删除。</li><li>不改变时间长度，节点、连线和其他信号保持原样；不会跨越时钟、总线、未知态、高阻态或间隙。</li><li>编辑区的 <code>1m1</code>／<code>0m0</code> 半高度三角尖刺与 WaveDrom 官方皮肤对应；<code>h/H/l/L</code> 保留其原有垂直沿与箭头形态。</li><li>整次拖涂可以一次撤销；按 <kbd>Esc</kbd>、取消触摸或失去窗口焦点可取消当前笔刷操作。</li></ul>
 <div class="note">选择毛刺笔刷时会退出自动连续模式，并关闭自动去毛刺，避免全自动规则覆盖手动保留的毛刺。原有“一键去毛刺”仍作用于全图；只想修改局部时请使用笔刷。</div>
 <h3>照着做</h3><ol class="steps"><li>点击预览底栏或笔刷栏中的“毛刺”入口。</li><li>点重复的 1／0 去掉该处尖刺；再点延续格可恢复。</li><li>需要处理一段时拖涂过去；起点决定整笔是“去除”还是“添加”。</li></ol><figure class="demo" data-demo="glitch-brush"><div class="demo-frame"><a href="./images/handbook/glitch-brush.gif" target="_blank" rel="noopener" aria-label="单独查看：毛刺：局部去除、恢复与拖涂"><img class="demo-image" src="./images/handbook/glitch-brush.png" data-poster="./images/handbook/glitch-brush.png" data-animation="./images/handbook/glitch-brush.gif" width="900" height="579" loading="lazy" decoding="async" alt="重复的 1／0 显示尖刺；只平滑选中的区域，其余毛刺仍保留。"></a></div><figcaption><strong>毛刺：局部去除、恢复与拖涂</strong><p>重复的 1／0 显示尖刺；只平滑选中的区域，其余毛刺仍保留。</p><div class="demo-controls"><button class="demo-toggle" type="button" aria-pressed="false">播放 GIF</button><a href="./images/handbook/glitch-brush.gif" target="_blank" rel="noopener">单独查看／保存动图 ↗</a><span class="demo-status" aria-live="polite">尚未播放</span></div></figcaption></figure></section>
+<section id="analog"><div class="number">CLOCK &amp; ANALOG</div><h2>任意占空比与 PWL 曲线</h2>
+<p>在通道更多菜单的“通道属性”中设置高电平占空比，例如 25%、33.3%、75%；正相与反相时钟都按高电平所占比例解释。留空默认 50%，0%／100% 显示恒定电平。JSON 中保存为 <code>duty: 0.333</code>，这是本网页扩展，外部原版 WaveDrom 不识别。</p>
+<ol class="steps"><li>左侧点击“＋PWL”添加模拟曲线。</li><li>在路径编辑框填写 <code>M 0,0 L 2,1 L 4,0</code> 并点击“应用 PWL 路径”。X 为周期，Y 通常为 0～1；也支持 Q/T/C/S 等平滑曲线和圆弧。</li><li>单击曲线可再次编辑；需要离散波形时选择“切换为数字波形”，可用 Ctrl＋Z 恢复。</li></ol>
+<p>可通过“导入示例”体验“任意占空比时钟”和“PWL 模拟波形”。PWL 使用官方 <code>['pw', {d: '…'}]</code> 格式，保留原始路径；模拟曲线通过路径编辑，不使用数字单元格笔刷。编辑区、实时预览和图片导出均支持。</p></section>
 <section id="save"><div class="number">SAVE YOUR WORK</div><h2>保存、导出与继续编辑</h2>
 <div class="table-wrap"><table><thead><tr><th scope="col">你要做什么</th><th scope="col">推荐操作</th></tr></thead><tbody><tr><td>以后继续改时序</td><td>“导出 → 下载 JSON”，下次通过“导入 → 打开文件”恢复。</td></tr><tr><td>放进文档、演示或网页</td><td>下载 WaveDrom SVG（矢量）或 PNG；需要编辑网格的现代配色时，选择“编辑区 SVG／PNG”。</td></tr><tr><td>交给其他人继续编辑</td><td>优先发送 JSON 原稿，也可以发送编辑器导出的、内嵌 WaveJSON 的 SVG／PNG。</td></tr><tr><td>在其他绘图工具里修改形状</td><td>导出 draw.io 或 Excalidraw；这些是形状快照，不能还原成可编辑的 WaveJSON。</td></tr></tbody></table></div>
 <div class="recipe">浏览器自动保存方便继续工作，但重要图表仍建议下载 JSON 文件留档。演示中的 Ctrl＋Z 只撤销当前图表操作，不是浏览器的“返回”。</div></section>

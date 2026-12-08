@@ -1,4 +1,5 @@
 'use strict';
+const extensions = require('./wave-extensions.js');
 /*
  * Traditional-mode renderer.
  *
@@ -67,7 +68,7 @@ function renderTraditional(source, opts = {}) {
     src.config = Object.assign({}, src.config, { skin: skinName });
   }
 
-  const tree = WaveDrom.renderAny(0, src, skins);
+  const tree = extensions.applyNativeDuty(WaveDrom.renderAny(0, extensions.prepare(src), skins), src);
   let svg = WaveDrom.stringify(tree);
 
   // Pull width/height off the root <svg> for downstream PNG sizing.

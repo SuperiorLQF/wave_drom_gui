@@ -1,4 +1,5 @@
 'use strict';
+const extensions = require('./wave-extensions.js');
 /*
  * Modern-mode renderer.
  *
@@ -141,6 +142,8 @@ function parseEntry(e) {
   if (!e || typeof e !== 'object') return { kind: 'spacer' };
   const lane = { kind: 'lane', name: e.name || '', slots: [], nodeByT: {}, period: null, phase: null, len: 0,
     color: lcNorm(e.color) };   // 通道自定义色：编辑器写进 WaveJSON 的 color 键，不合法的按没写处理
+  extensions.duty(e.duty); lane.duty = e.duty;
+  if (Array.isArray(e.wave)) { extensions.pwl(e.wave); lane.pwl = e.wave; }
   const wave = typeof e.wave === 'string' ? e.wave : '';
   if (wave.length) lane.len = wave.length;
   const data = Array.isArray(e.data) ? e.data.map(String)
@@ -214,7 +217,10 @@ function eachLane(tree, fn) {
   });
 }
 function allLanes(tree) { const r = []; eachLane(tree, l => r.push(l)); return r; }
-function laneUnits(lane) { return Math.ceil((laneLen(lane) - (lane.phase || 0)) * (lane.period || 1)); }
+function laneUnits(lane) {
+  if (lane.pwl) return Math.max(1, Math.ceil((extensions.pwl(lane.pwl).end - (lane.phase || 0)) * (lane.period || 1)));
+  return Math.ceil((laneLen(lane) - (lane.phase || 0)) * (lane.period || 1));
+}
 
 function laneCharPositions(lane, gw) {
   const base = gw * (lane.period || 1);
@@ -365,12 +371,13 @@ function planLaneNodes(lane, gw, pos, scale, fs, inset, mode) {
 
 /* ============================================================================
  * laneSVG: the self-drawn mini waveform (faithful port of index.html laneSVG)
- * Returns { inner: <svg-body string>, width }. `color` is the trace color.
+ * Returns an SVG-body string. `color` is the trace color.
  * ========================================================================== */
 let xhatchSeq = 0; // x 交叉阴影 clipPath 的全局序号（见 laneSVG 内注释）
 function laneSVG(lane, gw, color, nodePos, nodeScale, nodeInset, nodeMode, skipNodeLetters, join) {
   const W = gw * (lane.period || 1), len = laneLen(lane);
   const positions = laneCharPositions(lane, gw);
+  if (lane.pwl) return tag('path', {d: extensions.pwl(lane.pwl).d, transform: `translate(${-(lane.phase || 0)*W},${LO}) scale(${W},${HI-LO})`, fill:'none', stroke:color, 'stroke-width':1.6, 'vector-effect':'non-scaling-stroke', class:'pwl-trace'});
   let out = '';       // path + decorations, in draw order
   let overlays = '';  // gap marks, drawn last
   let d = '';
@@ -399,13 +406,15 @@ function laneSVG(lane, gw, color, nodePos, nodeScale, nodeInset, nodeMode, skipN
     // 官方几何（pclk/nclk/Pclk/Nclk 砖）：拍起点一条贯穿低高的垂直沿，半拍处翻转
     // noLead：官方 xclude 命中（hp/Hp、ln/Ln），只去掉起点垂直沿，半拍翻转照旧
     const x1 = x0 + w;
+    const duty = extensions.duty(lane.duty);
+    if (duty === 0 || duty === 1) { M(x0, duty === 1 ? HI : LO); Hline(x1); lvl = duty === 1 ? 'hi' : 'lo'; return; }
     const pos = (kind === 'p' || kind === 'P');
     const firstHalf = pos ? HI : LO, secondHalf = pos ? LO : HI;
     if (!noLead) {
       V(x0, LO, HI);
       if (arrowed) arrowTri(x0, MID, pos ? 'up' : 'down');
     }
-    M(x0, firstHalf); d += `H${x0 + w / 2}V${secondHalf}`; Hline(x1);
+    M(x0, firstHalf); d += `H${x0 + w * (pos ? duty : 1-duty)}V${secondHalf}`; Hline(x1);
     lvl = pos ? 'lo' : 'hi';
   };
   /* ---- 相连档（busJoin = 'joined'）的收口几何，与编辑器 laneSVG 同一套 ----
@@ -784,6 +793,7 @@ function renderModern(source, opts = {}) {
   /* --- used pixel width across visible lanes (port of buildEditorSvg) --- */
   let usedPx = 0;
   eachLane(st.tree, l => {
+    if (l.pwl) { usedPx = Math.max(usedPx, (extensions.pwl(l.pwl).end - (l.phase || 0)) * gw * (l.period || 1) - winX); return; }
     let lastT = -1;
     l.slots.forEach((s, t) => { if (s) lastT = t; });
     Object.keys(l.nodeByT).forEach(t => { lastT = Math.max(lastT, +t); });

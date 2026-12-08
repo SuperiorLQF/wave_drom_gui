@@ -11,7 +11,13 @@ function validate(doc){
   if(Array.isArray(lane)){if(typeof lane[0]!=='string')error(at,'group must start with a name');visit(lane.slice(1),at+'.children');return;}
   if(!lane||typeof lane!=='object'){error(at,'expected signal/group object');return;}
   if(!Object.keys(lane).length)return; // native spacer
-  if(typeof lane.wave!=='string'){error(at+'.wave','expected a string');return;}
+  if(lane.duty!=null&&(typeof lane.duty!=='number'||!Number.isFinite(lane.duty)||lane.duty<0||lane.duty>1))error(at+'.duty','expected a number from 0 to 1 (GUI extension)');
+  if(Array.isArray(lane.wave)){
+   if(lane.wave.length!==2||lane.wave[0]!=='pw'||!lane.wave[1]||!(typeof lane.wave[1].d==='string'||Array.isArray(lane.wave[1].d)))error(at+'.wave',"expected ['pw', {d: SVG path}]");
+   else warn(at+'.wave','PWL path needs renderer validation; this structural checker does not prove analog timing');
+   return;
+  }
+  if(typeof lane.wave!=='string'){error(at+'.wave','expected a string or PWL array');return;}
   const w=lane.wave;
   if(/[^01xzpPnNhHlLud=2-9.|<>]/.test(w))error(at+'.wave','unsupported character; whitespace is not a portable blank cycle');
   let sub=false,span=0;
