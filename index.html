@@ -5681,7 +5681,9 @@ function renderPreview(prebuilt) {
     }
     const extended = (() => { let found = typeof json.gaps === 'string'; walkTree(state.tree, n => { if (n.pwl || (n.duty != null && n.duty !== .5) || typeof n.extras?.over === 'string' || typeof n.extras?.under === 'string') found = true; }); return found; })();
     if (extended) {
-      const rendered = window.WaveDrom.renderAny(0, WDWaveExtensions.prepare(json), window.WaveSkin);
+      // The native API returns its shared skin template. Never let adapters wrap
+      // or annotate that reusable root: each refresh would retain another scene.
+      const rendered = JSON.parse(JSON.stringify(window.WaveDrom.renderAny(0, WDWaveExtensions.prepare(json), window.WaveSkin)));
       const tree = WDWaveExtensions.applyNativeDuty(rendered, json, window.WaveSkin[state.skin] || window.WaveSkin.default);
       WDWaveExtensions.applyNativeStages(tree,json,window.WaveSkin[state.skin] || window.WaveSkin.default);
       // Set attributes as data; do not inject untrusted labels through innerHTML.
@@ -6196,7 +6198,7 @@ function bindStageTool(inner){
     const a=Math.min(g.a,g.b),b=Math.max(g.a,g.b);openStageEditor(a,b===a?Math.min(stageLimit(),a+1):b);
   };
   inner.addEventListener('pointerdown',ev=>{if(state.tool.type!=='stage'||ev.button!==0||ev.ctrlKey||ev.metaKey||!ev.target.closest('.time-cells,.lane-track'))return;ev.preventDefault();ev.stopImmediatePropagation();const t=colAt(ev);if(t===null||stageLimit()<1)return;stageGesture={a:t,b:t,pointer:ev.pointerId};try{inner.setPointerCapture(ev.pointerId);}catch(e){}highlight();},true);
-  window.addEventListener('pointermove',ev=>{if(stageGesture?.pointer!==ev.pointerId)return;ev.preventDefault();ev.stopImmediatePropagation();stageGesture.b=colAt(ev);highlight();},true);
+  window.addEventListener('pointermove',ev=>{if(stageGesture?.pointer!==ev.pointerId)return;ev.preventDefault();ev.stopImmediatePropagation();const next=colAt(ev);if(next===stageGesture.b)return;stageGesture.b=next;highlight();},true);
   window.addEventListener('pointerup',ev=>{if(stageGesture?.pointer===ev.pointerId){ev.preventDefault();ev.stopImmediatePropagation();finish(false);}},true);
   window.addEventListener('pointercancel',ev=>{if(stageGesture?.pointer===ev.pointerId)finish(true);},true);
   inner.addEventListener('lostpointercapture',ev=>{if(stageGesture?.pointer===ev.pointerId)finish(true);});window.addEventListener('blur',()=>finish(true));
@@ -6218,6 +6220,7 @@ function bindAnnotationBrush(inner){
     const gesture=annotationGesture;if(!gesture||!cell)return;
     const lane=getLaneById(+cell.dataset.lane),t=+cell.dataset.t;
     if(!lane||lane.pwl||t<0||t>=laneLen(lane)||!laneCharPositions(lane)[t])return;
+    if(gesture.last?.lane===lane&&gesture.last.t===t)return; // Pixel moves inside one cell do not change annotations.
     if(!gesture.rows.has(lane)){
       const original=lane.extras[gesture.side];
       if(original!=null&&(typeof original!=='string'||/[^0-8.]/.test(original))){toast(i18n('该通道的标注格式不支持笔刷，请检查 over/under 字段'),true);return;}

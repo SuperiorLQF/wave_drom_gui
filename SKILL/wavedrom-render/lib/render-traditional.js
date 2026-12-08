@@ -68,7 +68,11 @@ function renderTraditional(source, opts = {}) {
     src.config = Object.assign({}, src.config, { skin: skinName });
   }
 
-  const tree = extensions.applyNativeDuty(WaveDrom.renderAny(0, extensions.prepare(src), skins), src, skins[skinName]);
+  // renderAny returns the reusable WaveSkin template itself, not a fresh tree.
+  // Detach BEFORE adapting it: wrapping stage descriptions in that shared root
+  // otherwise retains one old scene per edit and makes rendering grow unbounded.
+  const nativeTree = WaveDrom.renderAny(0, extensions.prepare(src), skins);
+  const tree = extensions.applyNativeDuty(JSON.parse(JSON.stringify(nativeTree)), src, skins[skinName]);
   extensions.applyNativeStages(tree, src, skins[skinName], true);
   let svg = WaveDrom.stringify(tree);
 
