@@ -74,6 +74,7 @@ function renderTraditional(source, opts = {}) {
   const nativeTree = WaveDrom.renderAny(0, extensions.prepare(src), skins);
   const tree = extensions.applyNativeDuty(JSON.parse(JSON.stringify(nativeTree)), src, skins[skinName]);
   extensions.applyNativeStages(tree, src, skins[skinName], true);
+  extensions.applyNativeEdgeCurves(tree, src);
   extensions.applyNativeNodeLabels(tree, src);
   let svg = WaveDrom.stringify(tree);
 

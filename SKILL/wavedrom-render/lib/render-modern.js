@@ -979,7 +979,7 @@ function renderModern(source, opts = {}) {
     /* 同对节点的多条边错开（与编辑器网格 renderMiniEdges 同款）：
        直线类沿连线法线扇开（A）、曲线类沿法线拱高（C）、标签沿路径错位（D）。
        组键 = 无序节点对 + 形状类别：直线类与曲线类天然不同路径，不互相错开 */
-    const pairKey = e => (e.from < e.to ? e.from + '~' + e.to : e.to + '~' + e.from) + (e.spec.includes('~') ? '#c' : '#l');
+    const pairKey = e => (e.from < e.to ? e.from + '~' + e.to : e.to + '~' + e.from) + (e.spec.includes('~') ? '#c' : source.config?.edgeRouting !== 'native' && extensions.straightEdge(e.spec) ? '#a' : '#l');
     const groupTotal = new Map(), groupSeen = new Map();
     st.edges.forEach(e => { const k = pairKey(e); groupTotal.set(k, (groupTotal.get(k) || 0) + 1); });
     for (const e of st.edges) {
@@ -990,7 +990,8 @@ function renderModern(source, opts = {}) {
       const gIdx = groupSeen.get(gk) || 0;
       groupSeen.set(gk, gIdx + 1);
       const gTotal = groupTotal.get(gk) || 1;
-      const isCurve = spec.includes('~');
+      const autoCurve = source.config?.edgeRouting !== 'native' && extensions.straightEdge(spec);
+      const isCurve = spec.includes('~') || autoCurve;
       /* A：直线类（含正交折线）整条沿连线法线平移——段方向不变，箭头指向不受影响 */
       let A = pa, B = pb;
       if (gTotal > 1 && !isCurve) {
@@ -1046,14 +1047,19 @@ function renderModern(source, opts = {}) {
           const ccore = spec.replace(/^</, '').replace(/>$/, '');
           const cdx = bx - ax, cdy = by - ay;
           let c1x, c1y, c2x, c2y;
-          if (ccore === '-~') { c1x = ax + .7 * cdx; c1y = ay; c2x = bx; c2y = by; }
-          else if (ccore === '~-') { c1x = ax; c1y = ay; c2x = ax + .3 * cdx; c2y = ay + cdy; }
-          else { c1x = ax + .7 * cdx; c1y = ay; c2x = ax + .3 * cdx; c2y = ay + cdy; }
-          if (gTotal > 1) {
-            const cl = Math.hypot(cdx, cdy) || 1;
-            const off = (gIdx - (gTotal - 1) / 2) * 9;
-            const cnx = -cdy / cl, cny = cdx / cl;
-            c1x += cnx * off; c1y += cny * off; c2x += cnx * off; c2y += cny * off;
+          if (autoCurve) {
+            const curve=extensions.sideCurve(ax,ay,bx,by,gIdx);
+            [c1x,c1y]=curve.c1;[c2x,c2y]=curve.c2;
+          } else {
+            if (ccore === '-~') { c1x = ax + .7 * cdx; c1y = ay; c2x = bx; c2y = by; }
+            else if (ccore === '~-') { c1x = ax; c1y = ay; c2x = ax + .3 * cdx; c2y = ay + cdy; }
+            else { c1x = ax + .7 * cdx; c1y = ay; c2x = ax + .3 * cdx; c2y = ay + cdy; }
+            if (gTotal > 1) {
+              const cl = Math.hypot(cdx, cdy) || 1;
+              const off = (gIdx - (gTotal - 1) / 2) * 9;
+              const cnx = -cdy / cl, cny = cdx / cl;
+              c1x += cnx * off; c1y += cny * off; c2x += cnx * off; c2y += cny * off;
+            }
           }
           segs.push([['C', ax, ay, c1x, c1y, c2x, c2y, bx, by]]);
           const norm = (vx, vy) => { const l = Math.hypot(vx, vy) || 1; return [vx / l, vy / l]; };
@@ -1092,6 +1098,7 @@ function renderModern(source, opts = {}) {
           let fx = ccoreL === '-~' ? .75 : ccoreL === '~-' ? .25 : .5;
           if (gTotal > 1) fx = Math.max(.15, Math.min(.85, fx + (gIdx - (gTotal - 1) / 2) * .18));
           lp = [cax + (cbx - cax) * fx, (cay + cby) / 2 - 5, 'middle'];
+          if (autoCurve) { const curve=extensions.sideCurve(cax,cay,cbx,cby,gIdx);lp=[curve.mid[0],curve.mid[1]-5,'middle']; }
         } else if (segs.length === 1) {
           lp = [segs[0][0][0] + (segs[0][1][0] - segs[0][0][0]) * lt,
                 segs[0][0][1] + (segs[0][1][1] - segs[0][0][1]) * lt - 5, 'middle'];

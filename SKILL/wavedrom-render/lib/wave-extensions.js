@@ -38,6 +38,45 @@
     }
     walk(tree);return tree;
   }
+  const straightEdge = spec => ['-','->','<->'].includes(spec);
+  function sideCurve(ax,ay,bx,by,index=0){
+    const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy);
+    const bend=Math.min(56,Math.max(14,len*.3))+Math.max(0,index)*12;
+    // Canonical side, independent of edge direction: left for vertical edges,
+    // above for horizontal edges. Even aligned endpoints have a visible bow.
+    const sign=Math.abs(dy)>Math.abs(dx)?Math.sign(dy)||1:-(Math.sign(dx)||1);
+    const nx=len?-dy/len*sign:0,ny=len?dx/len*sign:-1;
+    const c1=[ax+dx*.2+nx*bend,ay+dy*.2+ny*bend];
+    const c2=[ax+dx*.8+nx*bend,ay+dy*.8+ny*bend];
+    if(!len){c1[0]-=bend;c2[0]+=bend;}
+    const mid=[(ax+3*c1[0]+3*c2[0]+bx)/8,(ay+3*c1[1]+3*c2[1]+by)/8];
+    return {c1,c2,mid,path:`M${ax} ${ay}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${bx} ${by}`};
+  }
+  function applyNativeEdgeCurves(tree,source){
+    if(source.config?.edgeRouting==='native')return tree;
+    const edges=new Map(),seen=new Map();
+    for(const edge of source.edge||[]){
+      if(typeof edge!=='string')continue;
+      const token=edge.trim().split(/\s+/)[0],from=token[0],to=token.slice(-1),id='gmark_'+from+'_'+to;
+      if(!edges.has(id))edges.set(id,[]);
+      edges.get(id).push({from,to,spec:token.slice(1,-1),label:Boolean(edge.substring(token.length).substring(1))});
+    }
+    function walk(node){
+      if(!Array.isArray(node))return;
+      if(node[0]==='g'&&/^wavearcs_/.test(node[1]?.id||'')){
+        for(let i=2;i<node.length;i++){
+          const child=node[i];if(child[0]!=='path')continue;
+          const edge=edges.get(child[1]?.id)?.shift();if(!edge||!straightEdge(edge.spec))continue;
+          const points=(child[1].d.match(/[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g)||[]).map(Number);
+          if(points.length!==4)continue;
+          const key=[edge.from,edge.to].sort().join(':'),index=seen.get(key)||0;seen.set(key,index+1);
+          const curve=sideCurve(...points,index);child[1].d=curve.path;child[1]['data-edge-routing']='curved';
+          if(edge.label&&node[i+1]?.[0]==='g')node[i+1][1].transform=`translate(${curve.mid[0]},${curve.mid[1]})`;
+        }
+      }else node.forEach(walk);
+    }
+    walk(tree);return tree;
+  }
   function duty(value) {
     if (value == null) return .5;
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) throw Error('duty must be a number from 0 to 1');
@@ -323,5 +362,5 @@
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {applyNativeNodeLabels,stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations,shiftAnnotationTail};
+  return {straightEdge,sideCurve,applyNativeEdgeCurves,applyNativeNodeLabels,stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations,shiftAnnotationTail};
 });

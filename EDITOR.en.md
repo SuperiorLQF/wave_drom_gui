@@ -95,3 +95,9 @@ Alt-dragging a waveform boundary shifts that lane's subsequent `over`/`under` an
 Settings → Nodes → Traditional render node letters controls all lanes in the traditional preview and its SVG/PNG exports. It defaults to off; editing markers stay visible in the GUI. The document stores this undoable setting as `config.showNodeLabels: true/false`. The Node traditional renderer honors the same setting. Standard `node`/`edge` data and edge captions stay intact; stock WaveDrom ignores this extension and renders normally.
 
 Scrolling up on an unknown bus (`x`, including its continuation cells) now always starts at `2`, without inheriting an earlier fill color. This applies to ordinary and Alt-wheel editing; ordinary bus increments and Alt's single-cell scope are unchanged.
+
+### Default side arcs
+
+Standard straight edges (`-`, `->`, `<->`) now render as side-bowed cubic curves in the GUI, traditional preview, their exports and both Node renderers. Aligned endpoints remain curved; arrowheads follow the endpoint tangent, captions follow the curve, and repeated connections fan out without moving their attached nodes. Explicit elbow/curve/range styles keep their existing behavior.
+
+Settings → Nodes → Connection rendering → Native straight line restores standard geometry. The undoable document setting is `config.edgeRouting: "native"` or `"curved"` (default). The original standard `edge` strings remain intact, and stock WaveDrom ignores this extension and draws ordinary straight lines.
