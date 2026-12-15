@@ -89,3 +89,9 @@ Descriptions appear in a separate rail; non-overlapping intervals share a row, w
 Native `gaps` carries brackets, e.g. `. ( . . ) .`. The GUI-only `stageDescriptions: [{"start":1,"end":4,"text":"Address phase"}]` carries text and is ignored by stock engines. Engines supporting gaps display brackets without descriptions; this GUI's older embedded engine gets both through the outer adapter. JSON round-trip, both image export paths and both companion CLI modes are supported. An importable example is included.
 
 Alt-dragging a waveform boundary shifts that lane's subsequent `over`/`under` annotations with its waveform. Completed earlier annotation segments stay fixed; a segment spanning the insertion boundary retains its start and extends its end. Dragging back, Escape, undo and redo restore annotations together with the waveform.
+
+### Traditional node letters and bus wheel editing
+
+Settings → Nodes → Traditional render node letters controls all lanes in the traditional preview and its SVG/PNG exports. It defaults to off; editing markers stay visible in the GUI. The document stores this undoable setting as `config.showNodeLabels: true/false`. The Node traditional renderer honors the same setting. Standard `node`/`edge` data and edge captions stay intact; stock WaveDrom ignores this extension and renders normally.
+
+Scrolling up on an unknown bus (`x`, including its continuation cells) now always starts at `2`, without inheriting an earlier fill color. This applies to ordinary and Alt-wheel editing; ordinary bus increments and Alt's single-cell scope are unchanged.

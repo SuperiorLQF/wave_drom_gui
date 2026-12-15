@@ -5,6 +5,39 @@
   else root.WDWaveExtensions = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Render-only extension. Keep standard node/edge strings intact so a stock
+  // WaveDrom engine can still render the original document unchanged.
+  function applyNativeNodeLabels(tree,source){
+    const labels=new Map();
+    for(const edge of source.edge||[]){
+      if(typeof edge!=='string')continue;
+      const token=edge.trim().split(/\s+/)[0];
+      const id='gmark_'+token[0]+'_'+token.slice(-1);
+      if(!labels.has(id))labels.set(id,[]);
+      labels.get(id).push(Boolean(edge.substring(token.length).substring(1)));
+    }
+    function walk(node){
+      if(!Array.isArray(node))return;
+      if(node[0]==='g'&&/^wavearcs_/.test(node[1]?.id||'')){
+        let pendingLabel=false;
+        const children=[];
+        for(const child of node.slice(2)){
+          if(child[0]==='path'&&/^gmark_/.test(child[1]?.id||'')){
+            pendingLabel=labels.get(child[1].id)?.shift()||false;
+          }else if(child[0]==='g'){
+            if(pendingLabel)pendingLabel=false;
+            else {
+              child[1]['data-node-label']='1';
+              if(source.config?.showNodeLabels!==true)continue;
+            }
+          }
+          children.push(child);
+        }
+        node.splice(2,node.length-2,...children);
+      }else node.forEach(walk);
+    }
+    walk(tree);return tree;
+  }
   function duty(value) {
     if (value == null) return .5;
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) throw Error('duty must be a number from 0 to 1');
@@ -290,5 +323,5 @@
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations,shiftAnnotationTail};
+  return {applyNativeNodeLabels,stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations,shiftAnnotationTail};
 });

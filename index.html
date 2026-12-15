@@ -1732,6 +1732,39 @@ try { module.exports = WaveSkin; } catch(err) {}
   else root.WDWaveExtensions = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Render-only extension. Keep standard node/edge strings intact so a stock
+  // WaveDrom engine can still render the original document unchanged.
+  function applyNativeNodeLabels(tree,source){
+    const labels=new Map();
+    for(const edge of source.edge||[]){
+      if(typeof edge!=='string')continue;
+      const token=edge.trim().split(/\s+/)[0];
+      const id='gmark_'+token[0]+'_'+token.slice(-1);
+      if(!labels.has(id))labels.set(id,[]);
+      labels.get(id).push(Boolean(edge.substring(token.length).substring(1)));
+    }
+    function walk(node){
+      if(!Array.isArray(node))return;
+      if(node[0]==='g'&&/^wavearcs_/.test(node[1]?.id||'')){
+        let pendingLabel=false;
+        const children=[];
+        for(const child of node.slice(2)){
+          if(child[0]==='path'&&/^gmark_/.test(child[1]?.id||'')){
+            pendingLabel=labels.get(child[1].id)?.shift()||false;
+          }else if(child[0]==='g'){
+            if(pendingLabel)pendingLabel=false;
+            else {
+              child[1]['data-node-label']='1';
+              if(source.config?.showNodeLabels!==true)continue;
+            }
+          }
+          children.push(child);
+        }
+        node.splice(2,node.length-2,...children);
+      }else node.forEach(walk);
+    }
+    walk(tree);return tree;
+  }
   function duty(value) {
     if (value == null) return .5;
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) throw Error('duty must be a number from 0 to 1');
@@ -2017,7 +2050,7 @@ try { module.exports = WaveSkin; } catch(err) {}
       group.splice(2,group.length-2,...kept);
     });return tree;
   }
-  return {stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations,shiftAnnotationTail};
+  return {applyNativeNodeLabels,stagePairs,editStage,shiftStageAt,stageLabels,stageMarks,applyNativeStages,duty,pwl,clockPath,clocks,prepare,applyNativeDuty,annotationColors,annotationRanges,annotationPaths,paintAnnotations,shiftAnnotationTail};
 });
 /* END WAVE EXTENSIONS */
 </script>
@@ -2330,6 +2363,8 @@ const I18N_EN = {
   'Step 4 · 间隔与占位': 'Step 4 · Gaps & spacers',
   'Step 5 · 分组': 'Step 5 · Groups',
   'Step 6 · period 与 phase': 'Step 6 · period & phase',
+  '传统渲染节点字母': 'Traditional render node letters',
+  '仅影响传统预览和导出，编辑区节点保持显示': 'Affects traditional preview and export; editor nodes stay visible',
   'Step 7 · hscale 缩放': 'Step 7 · hscale',
   'Step 7 · narrow 皮肤': 'Step 7 · narrow skin',
   'Step 7 · 标题与刻度': 'Step 7 · Title & ticks',
@@ -5678,31 +5713,34 @@ function renderPreview(prebuilt) {
   try {
     if (!window.WaveDrom || !window.WaveSkin) throw new Error(i18n('渲染库未加载'));
     if (state.skin !== 'default' && !window.WaveSkin[state.skin]) throw new Error(i18n('皮肤 "') + state.skin + i18n('" 不可用'));
-    const rwf = window.WaveDrom.renderWaveForm || window.WaveDrom.RenderWaveForm;
-    if (typeof rwf !== 'function') throw new Error(i18n('渲染 API 缺失'));
+    if (typeof window.WaveDrom.renderAny !== 'function') throw new Error(i18n('渲染 API 缺失'));
     /* rawEdges 里的非字符串 edge 项只为导入往返保真而保留，官方渲染器不认（会整个报
        「渲染失败」）——渲染前滤掉；导出/持久化走的 buildJSON 原样保留它们 */
     if (json.edge && json.edge.some(x => typeof x !== 'string')) {
       json.edge = json.edge.filter(x => typeof x === 'string');
       if (!json.edge.length) delete json.edge;
     }
-    const extended = (() => { let found = typeof json.gaps === 'string'; walkTree(state.tree, n => { if (n.pwl || (n.duty != null && n.duty !== .5) || typeof n.extras?.over === 'string' || typeof n.extras?.under === 'string') found = true; }); return found; })();
-    if (extended) {
+    {
       // The native API returns its shared skin template. Never let adapters wrap
       // or annotate that reusable root: each refresh would retain another scene.
       const rendered = JSON.parse(JSON.stringify(window.WaveDrom.renderAny(0, WDWaveExtensions.prepare(json), window.WaveSkin)));
       const tree = WDWaveExtensions.applyNativeDuty(rendered, json, window.WaveSkin[state.skin] || window.WaveSkin.default);
-      WDWaveExtensions.applyNativeStages(tree,json,window.WaveSkin[state.skin] || window.WaveSkin.default);
+      WDWaveExtensions.applyNativeStages(tree,json,window.WaveSkin[state.skin] || window.WaveSkin.default,true);
+      WDWaveExtensions.applyNativeNodeLabels(tree,json);
       // Set attributes as data; do not inject untrusted labels through innerHTML.
       const make = node => {
-        if (!Array.isArray(node)) return document.createTextNode(String(node ?? ''));
+        if (!Array.isArray(node)) {
+          // Native tspan text is already entity-escaped for string serialization.
+          const entities = {'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"'};
+          return document.createTextNode(String(node ?? '').replace(/&(?:amp|lt|gt|quot);/g, e => entities[e]));
+        }
         const el = document.createElementNS('http://www.w3.org/2000/svg', node[0]);
         const attrs = node[1] && typeof node[1] === 'object' && !Array.isArray(node[1]) ? node[1] : null;
         if (attrs) Object.entries(attrs).forEach(([k,v]) => { if (k === 'xlink:href') el.setAttributeNS('http://www.w3.org/1999/xlink', k, v); else el.setAttribute(k, Array.isArray(v) ? v.join(' ') : v); });
         node.slice(attrs ? 2 : 1).forEach(c => el.appendChild(make(c))); return el;
       };
       host.appendChild(make(tree));
-    } else rwf.call(window.WaveDrom, 0, json, 'wv');
+    }
     /* 自愈：皮肤 <style> 偶发整体失效（disabled 残留 / CSSOM 未解析）会让波形全糊成黑色填充，这里每次渲染强制恢复 */
     host.querySelectorAll('svg style').forEach(st => {
       if (st.disabled) st.disabled = false;
@@ -7882,7 +7920,9 @@ function bindGrid() {
     const lane = getLaneById(cLane);
     if (!lane) return;
     ev.preventDefault();
-    const base = baseGlyphAt(lane, cT);
+    const previous = baseGlyphAt(lane, cT);
+    // Unknown bus values restart the color ring; do not inherit an older color.
+    const base = effectiveSlotAt(lane, cT).glyph === 'x' && isData(previous) ? 'x' : previous;
     const next = ev.deltaY < 0 ? cellUp(base) : cellDown(base);
     commitTag = 'wheel';
     /* 无选中格时滚轮也能悬停变换，此时把该格标记为「正在滚轮变换」，
@@ -8537,6 +8577,10 @@ function buildSettingsMenu(menu) {
     row(body, i18n('显示模式'), NMODES, () => state_node.mode, v => {
       state_node.mode = v; storeSet('wdgui-node-mode', v); renderGrid();
     });
+    row(body, i18n('传统渲染节点字母'), ONS, () => state.cfgExtras.showNodeLabels === true ? 'on' : 'off', v => {
+      state.cfgExtras.showNodeLabels = v === 'on'; update(true);
+    });
+    body.appendChild(h('div', { class: 'menu-sec' }, i18n('仅影响传统预览和导出，编辑区节点保持显示')));
     row(body, i18n('数据标签保留'), LABELS, () => keepLabel ? 'on' : 'off', v => {
       keepLabel = v === 'on'; storeSet('wdgui-keep-label', v);
       if (!keepLabel) labelStash = null;
